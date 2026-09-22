@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/storage/migrations.ts — port changes here manually.
+
 import { DEFAULT_CATEGORIES } from '@/components/add-transaction-card.presenter';
 import { StoredData, CURRENT_VERSION } from './types';
 

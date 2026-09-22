@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/storage/types.ts — port changes here manually.
+
 /**
  * StoredData v1 — mirrors runtime types but as plain JSON-serialisable shapes.
  * Bump CURRENT_VERSION and add a migration whenever a field is added/changed/removed.

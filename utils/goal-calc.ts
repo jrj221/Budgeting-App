@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/utils/goal-calc.ts — port changes here manually.
+
 import { Transaction } from '@/components/add-transaction-card.presenter';
 
 export type GoalCreationMode = 'fromWeekly' | 'fromWeeks';

@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/constants/colors.ts — port changes here manually.
+
 import type { TransactionMode } from "@/components/add-transaction-card.presenter";
 
 export const Palette = {

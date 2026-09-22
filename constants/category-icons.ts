@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/constants/category-icons.ts — port changes here manually.
+
 /** Curated FontAwesome5 icon names for categories. */
 export const CATEGORY_ICONS = [
 	// Food & Drink

@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/utils/color-conversion.ts — port changes here manually.
+
 export type HSV = { h: number; s: number; v: number };
 
 export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {

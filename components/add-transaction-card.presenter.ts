@@ -1,3 +1,5 @@
+// SOURCE OF TRUTH: web-apps/Budget/packages/shared/src/presenters/add-transaction-card.presenter.ts — port changes here manually.
+
 export type TransactionMode = "spent" | "earned";
 
 export type Category = {
