@@ -3,15 +3,29 @@ import { Category, Transaction } from '@/components/add-transaction-card.present
 import { Goal } from '@/utils/goal-calc';
 import * as syncApi from '@/sync/api';
 import { BudgetDataAdapter, BudgetSnapshot } from './adapter';
+import { drainOutbox } from './drain-outbox';
+import { enqueue } from './outbox';
 
 const POLL_INTERVAL_MS = 20_000;
 
+function newOutboxId(): string {
+  return `outbox-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * BudgetDataAdapter backed by the sync API for a specific shared/synced budget.
- * Mutations are fire-and-forget against the server (the caller already applied the
- * change optimistically to local React state before calling this adapter); polling
- * via onRemoteChange is the mechanism that reconciles with server truth and picks up
- * other members' changes.
+ * Mutations are optimistic — the caller already applied the change to local React state
+ * before calling this adapter. If the underlying request fails (offline, 5xx, etc.), the
+ * mutation is queued to the outbox and this still resolves normally: no context has
+ * failure-handling UI today, so surfacing a rejection here would just hit an existing
+ * `.catch(() => {})` with no visible difference — resolving keeps all retry logic
+ * centralized in the adapter/outbox rather than pushed onto every calling context.
+ * Accepted limitation: a failed-and-queued write looks identical to a successful one in
+ * the UI until a sync-status indicator exists.
+ *
+ * Polling via onRemoteChange is the mechanism that reconciles with server truth and picks
+ * up other members' changes; it also drains the outbox on every successful poll, as a
+ * fallback for a missed NetInfo reconnect event.
  */
 export class RemoteAdapter implements BudgetDataAdapter {
   private budgetId: string;
@@ -30,39 +44,61 @@ export class RemoteAdapter implements BudgetDataAdapter {
   }
 
   async addTransactions(txs: Transaction[]): Promise<void> {
-    await Promise.all(txs.map((tx) => syncApi.createTransaction(this.budgetId, tx)));
+    await Promise.all(
+      txs.map((tx) =>
+        syncApi.createTransaction(this.budgetId, tx).catch(() =>
+          enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'addTransaction', payload: tx })
+        )
+      )
+    );
   }
 
   async updateTransaction(id: string, patch: Partial<Transaction>): Promise<void> {
-    await syncApi.updateTransaction(this.budgetId, id, patch as Omit<Transaction, 'id'>);
+    await syncApi.updateTransaction(this.budgetId, id, patch as Omit<Transaction, 'id'>).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'updateTransaction', entityId: id, patch })
+    );
   }
 
   async deleteTransaction(id: string): Promise<void> {
-    await syncApi.deleteTransaction(this.budgetId, id);
+    await syncApi.deleteTransaction(this.budgetId, id).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'deleteTransaction', entityId: id })
+    );
   }
 
   async addCategory(cat: Category): Promise<void> {
-    await syncApi.createCategory(this.budgetId, cat);
+    await syncApi.createCategory(this.budgetId, cat).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'addCategory', payload: cat })
+    );
   }
 
   async updateCategory(id: string, patch: Partial<Category>): Promise<void> {
-    await syncApi.updateCategory(this.budgetId, id, patch as Omit<Category, 'id'>);
+    await syncApi.updateCategory(this.budgetId, id, patch as Omit<Category, 'id'>).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'updateCategory', entityId: id, patch })
+    );
   }
 
   async deleteCategory(id: string): Promise<void> {
-    await syncApi.deleteCategory(this.budgetId, id);
+    await syncApi.deleteCategory(this.budgetId, id).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'deleteCategory', entityId: id })
+    );
   }
 
   async addGoal(goal: Goal): Promise<void> {
-    await syncApi.createGoal(this.budgetId, goal);
+    await syncApi.createGoal(this.budgetId, goal).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'addGoal', payload: goal })
+    );
   }
 
   async updateGoal(id: string, patch: Partial<Goal>): Promise<void> {
-    await syncApi.updateGoal(this.budgetId, id, patch as Omit<Goal, 'id'>);
+    await syncApi.updateGoal(this.budgetId, id, patch as Omit<Goal, 'id'>).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'updateGoal', entityId: id, patch })
+    );
   }
 
   async deleteGoal(id: string): Promise<void> {
-    await syncApi.deleteGoal(this.budgetId, id);
+    await syncApi.deleteGoal(this.budgetId, id).catch(() =>
+      enqueue({ id: newOutboxId(), queuedAt: new Date().toISOString(), budgetId: this.budgetId, kind: 'deleteGoal', entityId: id })
+    );
   }
 
   onRemoteChange(cb: (snapshot: BudgetSnapshot) => void): () => void {
@@ -73,6 +109,7 @@ export class RemoteAdapter implements BudgetDataAdapter {
       if (stopped) return;
       try {
         const snapshot = await syncApi.getBudgetData(this.budgetId);
+        await drainOutbox();
         if (!stopped) cb(snapshot);
       } catch {
         // transient network/auth error — next poll will retry
