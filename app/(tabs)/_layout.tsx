@@ -1,8 +1,7 @@
-import { BottomTabBarButtonProps } from "@react-navigation/bottom-tabs";
-import { Tabs } from "expo-router";
+import { BottomTabBarButtonProps, Tabs } from "expo-router/js-tabs";
 import * as Haptics from "expo-haptics";
 import React, { ComponentProps } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ColorValue, Pressable, StyleSheet, View } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
 import { HapticTab } from "@/components/haptic-tab";
@@ -13,7 +12,7 @@ import { TOUR_STEPS, useTour } from "@/contexts/tour-context";
 
 type IconName = ComponentProps<typeof IconSymbol>["name"];
 
-function TourAwareTabIcon({ color, name, tabIndex }: { color: string; name: IconName; tabIndex: number }) {
+function TourAwareTabIcon({ color, name, tabIndex }: { color: ColorValue; name: IconName; tabIndex: number }) {
 	const { stepIndex } = useTour();
 	const step = stepIndex !== null ? TOUR_STEPS[stepIndex] : null;
 	const isTarget = step?.kind === "tap-tab" && step.tabIndex === tabIndex;

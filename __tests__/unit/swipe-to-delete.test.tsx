@@ -5,6 +5,7 @@ import { Alert, View } from "react-native";
 
 import { CategoriesProvider } from "../../contexts/categories-context";
 import { GoalsProvider } from "../../contexts/goals-context";
+import { ScreenTourProvider } from "../../contexts/screen-tour-context";
 import { AppThemeProvider } from "../../contexts/theme-context";
 import { TransactionsProvider } from "../../contexts/transactions-context";
 import type { Transaction } from "../../components/add-transaction-card.presenter";
@@ -47,7 +48,9 @@ function AllProviders({ children }: { children: React.ReactNode }) {
     <AppThemeProvider>
       <TransactionsProvider>
         <CategoriesProvider>
-          <GoalsProvider>{children}</GoalsProvider>
+          <GoalsProvider>
+            <ScreenTourProvider>{children}</ScreenTourProvider>
+          </GoalsProvider>
         </CategoriesProvider>
       </TransactionsProvider>
     </AppThemeProvider>

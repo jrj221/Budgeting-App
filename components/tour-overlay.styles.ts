@@ -6,7 +6,7 @@ const DIM = "rgba(15, 23, 42, 0.55)";
 
 export const tourStyles = StyleSheet.create({
 	fill: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 	},
 	dim: {
 		backgroundColor: DIM,
