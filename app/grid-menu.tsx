@@ -11,7 +11,28 @@ import * as syncApi from '@/sync/api';
 
 export default function GridMenuScreen() {
 	const { scheme } = useAppTheme();
-	const { user, authAvailable, initializing, signOut } = useAuth();
+	const { user, authAvailable, initializing, signOut, deleteAccount } = useAuth();
+
+	const handleDeleteAccount = () => {
+		Alert.alert(
+			'Delete your account?',
+			"Budgets you own will be permanently deleted for everyone. Budgets you've joined will be unaffected. This cannot be undone.",
+			[
+				{ text: 'Cancel', style: 'cancel' },
+				{
+					text: 'Delete',
+					style: 'destructive',
+					onPress: async () => {
+						try {
+							await deleteAccount();
+						} catch (err) {
+							Alert.alert('Could not delete account', err instanceof Error ? err.message : undefined);
+						}
+					},
+				},
+			],
+		);
+	};
 
 	return (
 		<SafeAreaView style={{ flex: 1, backgroundColor: scheme.background }} edges={['top', 'bottom']}>
@@ -39,6 +60,10 @@ export default function GridMenuScreen() {
 								<Text style={{ color: scheme.textMuted, fontSize: 13 }}>Sign out</Text>
 							</Pressable>
 						</View>
+
+						<Pressable onPress={handleDeleteAccount}>
+							<Text style={{ color: Palette.spent, fontSize: 13 }}>Delete account</Text>
+						</Pressable>
 
 						<View style={{ gap: 8 }}>
 							<Text style={{ fontSize: 13, fontWeight: '700', color: scheme.text }}>My budgets</Text>

@@ -9,6 +9,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { configureApiAuth } from '@/api/client';
+import * as syncApi from '@/sync/api';
 import { isCognitoConfigured, userPool } from './cognito';
 
 const REFRESH_TOKEN_KEY = 'budget:cognitoRefreshToken';
@@ -27,6 +28,7 @@ interface AuthContextValue {
   confirmSignUp: (email: string, code: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -150,9 +152,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    await syncApi.deleteAccount();
+    idTokenRef.current = undefined;
+    await SecureStore.deleteItemAsync(USERNAME_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    setUser(null);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, initializing, authAvailable: isCognitoConfigured, signUp, confirmSignUp, signIn, signOut }),
-    [user, initializing, signUp, confirmSignUp, signIn, signOut],
+    () => ({ user, initializing, authAvailable: isCognitoConfigured, signUp, confirmSignUp, signIn, signOut, deleteAccount }),
+    [user, initializing, signUp, confirmSignUp, signIn, signOut, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

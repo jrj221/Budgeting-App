@@ -127,3 +127,7 @@ export function deleteGoal(budgetId: string, id: string) {
 export function updatePreferences(budgetId: string, prefs: { requireNamedTransactions: boolean; schemeId: string }) {
   return apiRequest(`/budgets/${budgetId}/preferences`, { method: 'PUT', body: prefs, auth: true });
 }
+
+export function deleteAccount() {
+  return apiRequest<{ deleted: true }>('/me', { method: 'DELETE', auth: true });
+}
