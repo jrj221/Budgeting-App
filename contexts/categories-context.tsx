@@ -1,5 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Category,
@@ -8,8 +7,7 @@ import {
   isCategoryNameValid,
 } from '@/components/add-transaction-card.presenter';
 import { pickNextCategoryColor } from '@/constants/colors';
-import { loadStorageData } from '@/storage';
-import { STORAGE_KEYS } from '@/storage/keys';
+import { useActiveDataAdapter } from '@/storage/storage-provider';
 
 type CategoriesContextValue = {
   categories: Category[];
@@ -31,86 +29,110 @@ type CategoriesContextValue = {
 const CategoriesContext = createContext<CategoriesContextValue | null>(null);
 
 export function CategoriesProvider({ children }: { children: ReactNode }) {
+  const adapter = useActiveDataAdapter();
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [hydrated, setHydrated] = useState(false);
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
 
-  // Hydrate from storage on mount (via loadStorageData so migrations run first)
+  // Re-hydrate whenever the active adapter changes (sign-in state or active budget switch).
+  // The LocalAdapter's hydrate() runs loadStorageData(), which is what triggers the
+  // migration chain — same as this context used to do directly.
   useEffect(() => {
     let cancelled = false;
-    loadStorageData()
-      .then((data) => {
+    setHydrated(false);
+    adapter
+      .hydrate()
+      .then(({ categories: cats }) => {
         if (cancelled) return;
-        if (data.categories.length > 0) setCategories(data.categories);
+        setCategories(cats.length > 0 ? cats : DEFAULT_CATEGORIES);
         setHydrated(true);
       })
       .catch(() => {
         if (!cancelled) setHydrated(true);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [adapter]);
 
-  // Persist on every state change (only after hydration)
   useEffect(() => {
-    if (!hydrated) return;
-    AsyncStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(categories)).catch(() => {});
-  }, [categories, hydrated]);
+    if (!adapter.onRemoteChange) return;
+    return adapter.onRemoteChange((snapshot) => {
+      setCategories(snapshot.categories.length > 0 ? snapshot.categories : DEFAULT_CATEGORIES);
+    });
+  }, [adapter]);
 
   const addCategory = useCallback(
     (name: string, color?: string, isGoal = false, icon?: string): Category | null => {
-      if (!isCategoryNameValid(name, categories)) return null;
-      const finalColor = color ?? pickNextCategoryColor(categories.map((c) => c.color));
+      const existing = categoriesRef.current;
+      if (!isCategoryNameValid(name, existing)) return null;
+      const finalColor = color ?? pickNextCategoryColor(existing.map((c) => c.color));
       const created = createCategory(name, finalColor, isGoal, icon ?? 'tag');
-      setCategories((existing) => {
-        if (!isCategoryNameValid(name, existing)) return existing;
-        return [...existing, created];
-      });
+      setCategories((cur) => (isCategoryNameValid(name, cur) ? [...cur, created] : cur));
+      adapter.addCategory(created).catch(() => {});
       return created;
     },
-    [categories],
+    [adapter],
   );
 
-  const deleteCategory = useCallback((id: string) => {
-    setCategories((existing) => existing.filter((c) => c.id !== id));
-  }, []);
+  const deleteCategory = useCallback(
+    (id: string) => {
+      setCategories((existing) => existing.filter((c) => c.id !== id));
+      adapter.deleteCategory(id).catch(() => {});
+    },
+    [adapter],
+  );
 
-  const renameCategory = useCallback((id: string, name: string) => {
-    const trimmed = name.trim();
-    if (trimmed.length === 0) return;
-    setCategories((existing) =>
-      existing.map((c) => (c.id === id ? { ...c, name: trimmed } : c)),
-    );
-  }, []);
+  const renameCategory = useCallback(
+    (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (trimmed.length === 0) return;
+      setCategories((existing) => existing.map((c) => (c.id === id ? { ...c, name: trimmed } : c)));
+      adapter.updateCategory(id, { name: trimmed }).catch(() => {});
+    },
+    [adapter],
+  );
 
-  const setCategoryColor = useCallback((id: string, color: string) => {
-    setCategories((existing) =>
-      existing.map((c) => (c.id === id ? { ...c, color } : c)),
-    );
-  }, []);
+  const setCategoryColor = useCallback(
+    (id: string, color: string) => {
+      setCategories((existing) => existing.map((c) => (c.id === id ? { ...c, color } : c)));
+      adapter.updateCategory(id, { color }).catch(() => {});
+    },
+    [adapter],
+  );
 
-  const setCategoryIcon = useCallback((id: string, icon: string) => {
-    setCategories((existing) =>
-      existing.map((c) => (c.id === id ? { ...c, icon } : c)),
-    );
-  }, []);
+  const setCategoryIcon = useCallback(
+    (id: string, icon: string) => {
+      setCategories((existing) => existing.map((c) => (c.id === id ? { ...c, icon } : c)));
+      adapter.updateCategory(id, { icon }).catch(() => {});
+    },
+    [adapter],
+  );
 
   const setCategoryBudget = useCallback(
     (id: string, weeklyCents: number | null, monthlyOverrideCents: number | null) => {
       setCategories((existing) =>
-        existing.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                weeklyBudgetCents: weeklyCents,
-                monthlyOverrideCents,
-              }
-            : c,
-        ),
+        existing.map((c) => (c.id === id ? { ...c, weeklyBudgetCents: weeklyCents, monthlyOverrideCents } : c)),
       );
+      adapter.updateCategory(id, { weeklyBudgetCents: weeklyCents, monthlyOverrideCents }).catch(() => {});
     },
-    [],
+    [adapter],
   );
 
-  const replaceAll = useCallback((cats: Category[]) => setCategories(cats), []);
+  const replaceAll = useCallback(
+    (cats: Category[]) => {
+      const prev = categoriesRef.current;
+      setCategories(cats);
+      const prevIds = new Set(prev.map((c) => c.id));
+      const nextIds = new Set(cats.map((c) => c.id));
+      for (const cat of cats) {
+        if (!prevIds.has(cat.id)) adapter.addCategory(cat).catch(() => {});
+      }
+      for (const cat of prev) {
+        if (!nextIds.has(cat.id)) adapter.deleteCategory(cat.id).catch(() => {});
+      }
+    },
+    [adapter],
+  );
 
   const getCategory = useCallback(
     (id: string | null) => (id ? categories.find((c) => c.id === id) ?? null : null),

@@ -3,12 +3,15 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert, View } from "react-native";
 
+import { AuthProvider } from "../../auth/AuthContext";
+import { BudgetPreferencesProvider } from "../../contexts/budget-preferences-context";
+import { BudgetSessionProvider } from "../../contexts/budget-session-context";
 import { CategoriesProvider } from "../../contexts/categories-context";
 import { GoalsProvider } from "../../contexts/goals-context";
 import { ScreenTourProvider } from "../../contexts/screen-tour-context";
-import { AppThemeProvider } from "../../contexts/theme-context";
 import { TransactionsProvider } from "../../contexts/transactions-context";
 import type { Transaction } from "../../components/add-transaction-card.presenter";
+import { StorageProvider } from "../../storage/storage-provider";
 import HistoryScreen from "../../app/(tabs)/history";
 
 // Render ReanimatedSwipeable as a plain view that always shows children + right actions,
@@ -45,15 +48,21 @@ function makeTx(overrides: Partial<Transaction> = {}): Transaction {
 
 function AllProviders({ children }: { children: React.ReactNode }) {
   return (
-    <AppThemeProvider>
-      <TransactionsProvider>
-        <CategoriesProvider>
-          <GoalsProvider>
-            <ScreenTourProvider>{children}</ScreenTourProvider>
-          </GoalsProvider>
-        </CategoriesProvider>
-      </TransactionsProvider>
-    </AppThemeProvider>
+    <AuthProvider>
+      <BudgetSessionProvider>
+        <BudgetPreferencesProvider>
+          <StorageProvider>
+            <TransactionsProvider>
+              <CategoriesProvider>
+                <GoalsProvider>
+                  <ScreenTourProvider>{children}</ScreenTourProvider>
+                </GoalsProvider>
+              </CategoriesProvider>
+            </TransactionsProvider>
+          </StorageProvider>
+        </BudgetPreferencesProvider>
+      </BudgetSessionProvider>
+    </AuthProvider>
   );
 }
 

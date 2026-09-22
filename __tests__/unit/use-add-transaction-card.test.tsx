@@ -2,14 +2,24 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import React from "react";
 
+import { AuthProvider } from "../../auth/AuthContext";
+import { BudgetPreferencesProvider } from "../../contexts/budget-preferences-context";
+import { BudgetSessionProvider } from "../../contexts/budget-session-context";
 import { CategoriesProvider } from "../../contexts/categories-context";
-import { PreferencesProvider, usePreferences } from "../../contexts/preferences-context";
+import { usePreferences } from "../../contexts/preferences-context";
 import { useAddTransactionCard } from "../../hooks/use-add-transaction-card";
+import { StorageProvider } from "../../storage/storage-provider";
 
 const AllProviders = ({ children }: { children: React.ReactNode }) => (
-  <PreferencesProvider>
-    <CategoriesProvider>{children}</CategoriesProvider>
-  </PreferencesProvider>
+  <AuthProvider>
+    <BudgetSessionProvider>
+      <BudgetPreferencesProvider>
+        <StorageProvider>
+          <CategoriesProvider>{children}</CategoriesProvider>
+        </StorageProvider>
+      </BudgetPreferencesProvider>
+    </BudgetSessionProvider>
+  </AuthProvider>
 );
 
 beforeEach(() => {
@@ -83,9 +93,15 @@ describe("useAddTransactionCard — require named transactions ON (default)", ()
 describe("useAddTransactionCard — require named transactions OFF", () => {
   const OffProviders = ({ children }: { children: React.ReactNode }) => {
     return (
-      <PreferencesProvider>
-        <CategoriesProvider>{children}</CategoriesProvider>
-      </PreferencesProvider>
+      <AuthProvider>
+        <BudgetSessionProvider>
+          <BudgetPreferencesProvider>
+            <StorageProvider>
+              <CategoriesProvider>{children}</CategoriesProvider>
+            </StorageProvider>
+          </BudgetPreferencesProvider>
+        </BudgetSessionProvider>
+      </AuthProvider>
     );
   };
 

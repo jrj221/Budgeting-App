@@ -10,6 +10,7 @@ import { BudgetEditorSheet } from "@/components/budget-editor-sheet";
 import { chartStyles } from "@/components/charts/charts.styles";
 import { LineChart, LinePoint } from "@/components/charts/line-chart";
 import { PieChart, PieSlice } from "@/components/charts/pie-chart";
+import { GridMenuButton } from "@/components/grid-menu-button";
 import { HelpButton } from "@/components/help-button";
 import { Palette } from "@/constants/colors";
 import { useCategories } from "@/contexts/categories-context";
@@ -134,11 +135,14 @@ export default function OverviewScreen() {
 			<ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 				<View style={styles.header}>
 					<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-						<View style={{ flex: 1 }}>
-							<Text style={[styles.title, { color: scheme.text }]}>Home</Text>
-							<Text style={[styles.subtitle, { color: scheme.textMuted }]}>
-								Where your money goes — past and projected.
-							</Text>
+						<View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, flex: 1 }}>
+							<GridMenuButton />
+							<View style={{ flex: 1 }}>
+								<Text style={[styles.title, { color: scheme.text }]}>Home</Text>
+								<Text style={[styles.subtitle, { color: scheme.textMuted }]}>
+									Where your money goes — past and projected.
+								</Text>
+							</View>
 						</View>
 						<HelpButton
 							steps={OVERVIEW_HELP_STEPS}

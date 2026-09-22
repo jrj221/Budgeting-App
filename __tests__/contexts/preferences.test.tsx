@@ -2,10 +2,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import React from "react";
 
-import { PreferencesProvider, usePreferences } from "../../contexts/preferences-context";
+import { AuthProvider } from "../../auth/AuthContext";
+import { BudgetPreferencesProvider } from "../../contexts/budget-preferences-context";
+import { BudgetSessionProvider } from "../../contexts/budget-session-context";
+import { usePreferences } from "../../contexts/preferences-context";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <PreferencesProvider>{children}</PreferencesProvider>
+  <AuthProvider>
+    <BudgetSessionProvider>
+      <BudgetPreferencesProvider>{children}</BudgetPreferencesProvider>
+    </BudgetSessionProvider>
+  </AuthProvider>
 );
 
 beforeEach(() => {
@@ -57,7 +64,7 @@ describe("PreferencesProvider", () => {
   it("throws when used outside provider", () => {
     const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     expect(() => renderHook(() => usePreferences())).toThrow(
-      "usePreferences must be used inside PreferencesProvider",
+      "useBudgetPreferences must be used inside BudgetPreferencesProvider",
     );
     consoleSpy.mockRestore();
   });

@@ -1,8 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Transaction } from '@/components/add-transaction-card.presenter';
-import { STORAGE_KEYS } from '@/storage/keys';
+import { useActiveDataAdapter } from '@/storage/storage-provider';
 
 type TransactionPatch = Partial<Pick<Transaction, 'mode' | 'amountCents' | 'title' | 'date' | 'categoryId'>>;
 
@@ -21,108 +20,144 @@ type TransactionsContextValue = {
 const TransactionsContext = createContext<TransactionsContextValue | null>(null);
 
 export function TransactionsProvider({ children }: { children: ReactNode }) {
+  const adapter = useActiveDataAdapter();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const transactionsRef = useRef(transactions);
+  transactionsRef.current = transactions;
 
-  // Hydrate from storage on mount
+  // Re-hydrate whenever the active adapter changes (sign-in state or active budget switch).
   useEffect(() => {
     let cancelled = false;
-    AsyncStorage.getItem(STORAGE_KEYS.TRANSACTIONS)
-      .then((raw) => {
+    setHydrated(false);
+    adapter
+      .hydrate()
+      .then(({ transactions: txs }) => {
         if (cancelled) return;
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw) as Transaction[];
-            // Forward-compat: fill in any missing fields
-            const safe = parsed.map((tx) => ({
-              id: tx.id ?? '',
-              seriesId: tx.seriesId ?? null,
-              mode: tx.mode ?? 'spent',
-              amountCents: tx.amountCents ?? 0,
-              title: tx.title ?? '',
-              date: tx.date ?? new Date().toISOString(),
-              categoryId: tx.categoryId ?? null,
-            }));
-            setTransactions(safe);
-          } catch {
-            // corrupt data — start fresh
-          }
-        }
+        setTransactions(txs);
         setHydrated(true);
       })
       .catch(() => {
         if (!cancelled) setHydrated(true);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [adapter]);
 
-  // Persist on every state change (only after hydration)
+  // Poll-driven updates from a remote adapter, when available.
   useEffect(() => {
-    if (!hydrated) return;
-    AsyncStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions)).catch(() => {});
-  }, [transactions, hydrated]);
-
-  const addTransactions = useCallback((txs: Transaction[]) => {
-    if (txs.length === 0) return;
-    setTransactions((existing) => [...existing, ...txs]);
-  }, []);
-
-  const updateTransaction = useCallback((id: string, patch: TransactionPatch) => {
-    setTransactions((existing) =>
-      existing.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-    );
-  }, []);
-
-  const updateTransactionAndFuture = useCallback((id: string, patch: TransactionPatch) => {
-    setTransactions((existing) => {
-      const target = existing.find((t) => t.id === id);
-      if (!target) return existing;
-      const seriesId = target.seriesId;
-      const fromTime = new Date(target.date).getTime();
-      return existing.map((t) => {
-        if (t.id === id) return { ...t, ...patch };
-        if (
-          seriesId &&
-          t.seriesId === seriesId &&
-          new Date(t.date).getTime() >= fromTime
-        ) {
-          // For future siblings, never overwrite their date — only the editable fields.
-          const { date: _, ...rest } = patch;
-          void _;
-          return { ...t, ...rest };
-        }
-        return t;
-      });
+    if (!adapter.onRemoteChange) return;
+    return adapter.onRemoteChange((snapshot) => {
+      setTransactions(snapshot.transactions);
     });
-  }, []);
+  }, [adapter]);
 
-  const deleteTransaction = useCallback((id: string) => {
-    setTransactions((existing) => existing.filter((t) => t.id !== id));
-  }, []);
+  const addTransactions = useCallback(
+    (txs: Transaction[]) => {
+      if (txs.length === 0) return;
+      setTransactions((existing) => [...existing, ...txs]);
+      adapter.addTransactions(txs).catch(() => {});
+    },
+    [adapter],
+  );
 
-  const deleteTransactionAndFuture = useCallback((id: string) => {
-    setTransactions((existing) => {
-      const target = existing.find((t) => t.id === id);
-      if (!target) return existing;
-      const fromTime = new Date(target.date).getTime();
-      const seriesId = target.seriesId;
-      return existing.filter((t) => {
-        if (t.id === id) return false;
-        if (
-          seriesId &&
-          t.seriesId === seriesId &&
-          new Date(t.date).getTime() >= fromTime
-        ) {
-          return false;
+  const updateTransaction = useCallback(
+    (id: string, patch: TransactionPatch) => {
+      setTransactions((existing) => existing.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+      adapter.updateTransaction(id, patch).catch(() => {});
+    },
+    [adapter],
+  );
+
+  const updateTransactionAndFuture = useCallback(
+    (id: string, patch: TransactionPatch) => {
+      setTransactions((existing) => {
+        const target = existing.find((t) => t.id === id);
+        if (!target) return existing;
+        const seriesId = target.seriesId;
+        const fromTime = new Date(target.date).getTime();
+        const affectedIds: string[] = [];
+        const next = existing.map((t) => {
+          if (t.id === id) {
+            affectedIds.push(t.id);
+            return { ...t, ...patch };
+          }
+          if (
+            seriesId &&
+            t.seriesId === seriesId &&
+            new Date(t.date).getTime() >= fromTime
+          ) {
+            // For future siblings, never overwrite their date — only the editable fields.
+            const { date: _, ...rest } = patch;
+            void _;
+            affectedIds.push(t.id);
+            return { ...t, ...rest };
+          }
+          return t;
+        });
+        for (const affectedId of affectedIds) {
+          const isTarget = affectedId === id;
+          adapter.updateTransaction(affectedId, isTarget ? patch : stripDate(patch)).catch(() => {});
         }
-        return true;
+        return next;
       });
-    });
-  }, []);
+    },
+    [adapter],
+  );
 
-  const replaceAll = useCallback((txs: Transaction[]) => setTransactions(txs), []);
+  const deleteTransaction = useCallback(
+    (id: string) => {
+      setTransactions((existing) => existing.filter((t) => t.id !== id));
+      adapter.deleteTransaction(id).catch(() => {});
+    },
+    [adapter],
+  );
 
-  const clearAll = useCallback(() => setTransactions([]), []);
+  const deleteTransactionAndFuture = useCallback(
+    (id: string) => {
+      setTransactions((existing) => {
+        const target = existing.find((t) => t.id === id);
+        if (!target) return existing;
+        const fromTime = new Date(target.date).getTime();
+        const seriesId = target.seriesId;
+        const toDelete: string[] = [];
+        const next = existing.filter((t) => {
+          if (t.id === id) {
+            toDelete.push(t.id);
+            return false;
+          }
+          if (
+            seriesId &&
+            t.seriesId === seriesId &&
+            new Date(t.date).getTime() >= fromTime
+          ) {
+            toDelete.push(t.id);
+            return false;
+          }
+          return true;
+        });
+        for (const deletedId of toDelete) {
+          adapter.deleteTransaction(deletedId).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [adapter],
+  );
+
+  const replaceAll = useCallback(
+    (txs: Transaction[]) => {
+      const prev = transactionsRef.current;
+      setTransactions(txs);
+      reconcileTransactions(adapter, prev, txs);
+    },
+    [adapter],
+  );
+
+  const clearAll = useCallback(() => {
+    const prev = transactionsRef.current;
+    setTransactions([]);
+    for (const tx of prev) adapter.deleteTransaction(tx.id).catch(() => {});
+  }, [adapter]);
 
   const value = useMemo(
     () => ({
@@ -150,6 +185,25 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
   );
 
   return <TransactionsContext.Provider value={value}>{children}</TransactionsContext.Provider>;
+}
+
+function stripDate(patch: TransactionPatch): TransactionPatch {
+  const { date: _date, ...rest } = patch;
+  void _date;
+  return rest;
+}
+
+function reconcileTransactions(
+  adapter: ReturnType<typeof useActiveDataAdapter>,
+  prev: Transaction[],
+  next: Transaction[],
+) {
+  const prevIds = new Set(prev.map((t) => t.id));
+  const nextIds = new Set(next.map((t) => t.id));
+  const added = next.filter((t) => !prevIds.has(t.id));
+  const removed = prev.filter((t) => !nextIds.has(t.id));
+  if (added.length > 0) adapter.addTransactions(added).catch(() => {});
+  for (const tx of removed) adapter.deleteTransaction(tx.id).catch(() => {});
 }
 
 export function useTransactions() {

@@ -1,19 +1,28 @@
 import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AuthProvider } from '../../auth/AuthContext';
+import { BudgetSessionProvider } from '../../contexts/budget-session-context';
 import { CategoriesProvider } from '../../contexts/categories-context';
 import { TransactionsProvider, useTransactions } from '../../contexts/transactions-context';
 import { GoalsProvider, useGoals } from '../../contexts/goals-context';
 import { computeGoalProgress } from '../../utils/goal-calc';
 import type { GoalDraft } from '../../utils/goal-calc';
+import { StorageProvider } from '../../storage/storage-provider';
 
 function AllProviders({ children }: { children: React.ReactNode }) {
   return (
-    <TransactionsProvider>
-      <CategoriesProvider>
-        <GoalsProvider>{children}</GoalsProvider>
-      </CategoriesProvider>
-    </TransactionsProvider>
+    <AuthProvider>
+      <BudgetSessionProvider>
+        <StorageProvider>
+          <TransactionsProvider>
+            <CategoriesProvider>
+              <GoalsProvider>{children}</GoalsProvider>
+            </CategoriesProvider>
+          </TransactionsProvider>
+        </StorageProvider>
+      </BudgetSessionProvider>
+    </AuthProvider>
   );
 }
 

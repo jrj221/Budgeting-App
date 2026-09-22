@@ -1,8 +1,11 @@
 import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AuthProvider } from '../../auth/AuthContext';
+import { BudgetSessionProvider } from '../../contexts/budget-session-context';
 import { TransactionsProvider, useTransactions } from '../../contexts/transactions-context';
 import type { Transaction } from '../../components/add-transaction-card.presenter';
+import { StorageProvider } from '../../storage/storage-provider';
 
 function makeTx(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -18,7 +21,13 @@ function makeTx(overrides: Partial<Transaction> = {}): Transaction {
 }
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <TransactionsProvider>{children}</TransactionsProvider>
+  <AuthProvider>
+    <BudgetSessionProvider>
+      <StorageProvider>
+        <TransactionsProvider>{children}</TransactionsProvider>
+      </StorageProvider>
+    </BudgetSessionProvider>
+  </AuthProvider>
 );
 
 beforeEach(() => {
@@ -111,11 +120,11 @@ describe('TransactionsProvider', () => {
     const tx = makeTx({ id: 'tx-persist' });
     act(() => { result.current.addTransactions([tx]); });
 
-    await waitFor(() => {
-      expect(AsyncStorage.setItem).toHaveBeenCalledWith(
-        'budget:transactions',
-        expect.stringContaining('tx-persist'),
-      );
+    // Writes go through LocalAdapter -> saveStorageData(), which persists via a single
+    // multiSet call rather than a per-key setItem.
+    await waitFor(async () => {
+      const stored = await AsyncStorage.getItem('budget:transactions');
+      expect(stored).toContain('tx-persist');
     });
   });
 });
