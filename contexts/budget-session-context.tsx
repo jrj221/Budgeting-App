@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useAuth } from '@/auth/AuthContext';
 import * as syncApi from '@/sync/api';
 import type { BudgetInvite, BudgetSummary } from '@/sync/api';
+import { migrateLocalDataToBudget } from '@/storage/migrate-guest-data';
 
 const ACTIVE_BUDGET_KEY = 'budget:active-budget-id';
 
@@ -35,8 +36,13 @@ export function BudgetSessionProvider({ children }: { children: ReactNode }) {
 
   const setActiveBudgetId = useCallback((id: string | null) => {
     setActiveBudgetIdState(id);
-    if (id) AsyncStorage.setItem(ACTIVE_BUDGET_KEY, id).catch(() => {});
-    else AsyncStorage.removeItem(ACTIVE_BUDGET_KEY).catch(() => {});
+    if (id) {
+      AsyncStorage.setItem(ACTIVE_BUDGET_KEY, id).catch(() => {});
+      // Fire-and-forget: internally idempotent, safe to re-run on repeated activation.
+      migrateLocalDataToBudget(id).catch(() => {});
+    } else {
+      AsyncStorage.removeItem(ACTIVE_BUDGET_KEY).catch(() => {});
+    }
   }, []);
 
   const refreshBudgets = useCallback(async () => {
