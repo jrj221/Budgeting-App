@@ -36,7 +36,7 @@ export function CategoriesProvider({ children }: { children: ReactNode }) {
   const categoriesRef = useRef(categories);
   categoriesRef.current = categories;
 
-  // Re-hydrate whenever the active adapter changes (sign-in state or active budget switch).
+  // Re-hydrate whenever the active adapter changes .
   // The LocalAdapter's hydrate() runs loadStorageData(), which is what triggers the
   // migration chain — same as this context used to do directly.
   useEffect(() => {

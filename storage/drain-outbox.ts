@@ -1,73 +1,65 @@
-// SOURCE OF TRUTH: web-apps/Budget/packages/web/src/storage/drain-outbox.ts — port changes here manually.
-
-import { ApiError } from '@/api/client';
-import * as syncApi from '@/sync/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { deleteRow, upsertRows } from '@/lib/supabase';
+import { loadStorageData } from './index';
+import { STORAGE_KEYS } from './keys';
 import { readOutbox, writeOutbox } from './outbox';
 import type { OutboxEntry } from './outbox-types';
 
-let draining = false;
+let draining: Promise<boolean> | null = null;
 
 /**
- * Replays queued mutations in order, stopping at the first real failure (network still
- * down, 5xx, etc.) and leaving it plus everything after it queued for the next attempt.
- * Module-level and keyed by each entry's own budgetId — a write queued against budget A
- * still replays against A even if the user has since switched to budget B, so this is
- * deliberately not scoped to any single RemoteAdapter instance.
+ * Replays queued writes in order, stopping at the first failure (offline, 5xx, ...) and leaving
+ * it plus everything after it queued. Resolves true when the outbox is fully empty afterwards.
+ * Concurrent callers share one in-flight drain.
  */
-export async function drainOutbox(): Promise<void> {
-  if (draining) return;
-  draining = true;
+export function drainOutbox(): Promise<boolean> {
+  if (!draining) {
+    draining = run().finally(() => {
+      draining = null;
+    });
+  }
+  return draining;
+}
+
+async function run(): Promise<boolean> {
   try {
+    await pushLocalDataOnce();
+    // Entries enqueued while we replay must survive: re-read and trim by id rather than overwrite.
     const entries = await readOutbox();
-    for (let i = 0; i < entries.length; i++) {
-      const ok = await replay(entries[i]);
-      if (!ok) {
-        await writeOutbox(entries.slice(i));
-        return;
+    const done = new Set<string>();
+    let allOk = true;
+    for (const entry of entries) {
+      try {
+        await replay(entry);
+        done.add(entry.id);
+      } catch {
+        allOk = false;
+        break;
       }
     }
-    await writeOutbox([]);
-  } finally {
-    draining = false;
+    if (done.size > 0) {
+      const latest = await readOutbox();
+      await writeOutbox(latest.filter((e) => !done.has(e.id)));
+    }
+    return allOk && (await readOutbox()).length === 0;
+  } catch {
+    return false;
   }
 }
 
-async function replay(entry: OutboxEntry): Promise<boolean> {
-  try {
-    switch (entry.kind) {
-      case 'addTransaction':
-        await syncApi.createTransaction(entry.budgetId, entry.payload);
-        break;
-      case 'updateTransaction':
-        await syncApi.updateTransaction(entry.budgetId, entry.entityId, entry.patch as never);
-        break;
-      case 'deleteTransaction':
-        await syncApi.deleteTransaction(entry.budgetId, entry.entityId);
-        break;
-      case 'addCategory':
-        await syncApi.createCategory(entry.budgetId, entry.payload);
-        break;
-      case 'updateCategory':
-        await syncApi.updateCategory(entry.budgetId, entry.entityId, entry.patch as never);
-        break;
-      case 'deleteCategory':
-        await syncApi.deleteCategory(entry.budgetId, entry.entityId);
-        break;
-      case 'addGoal':
-        await syncApi.createGoal(entry.budgetId, entry.payload);
-        break;
-      case 'updateGoal':
-        await syncApi.updateGoal(entry.budgetId, entry.entityId, entry.patch as never);
-        break;
-      case 'deleteGoal':
-        await syncApi.deleteGoal(entry.budgetId, entry.entityId);
-        break;
-    }
-    return true;
-  } catch (err) {
-    // A queued create colliding with one that already landed (e.g. also replayed by an
-    // earlier partial drain) is success-equivalent, not a real failure.
-    if (err instanceof ApiError && err.status === 409) return true;
-    return false;
-  }
+function replay(entry: OutboxEntry): Promise<void> {
+  return entry.kind === 'upsert' ? upsertRows(entry.table, [entry.entity]) : deleteRow(entry.table, entry.entityId);
+}
+
+/**
+ * First successful sync on a device: upload whatever is already on it (data from before sync
+ * existed). Existing server rows win — this never overwrites another device's edits.
+ */
+async function pushLocalDataOnce(): Promise<void> {
+  if ((await AsyncStorage.getItem(STORAGE_KEYS.INITIAL_PUSH_DONE)) === 'true') return;
+  const data = await loadStorageData();
+  await upsertRows('categories', data.categories, true);
+  await upsertRows('goals', data.goals, true);
+  await upsertRows('transactions', data.transactions, true);
+  await AsyncStorage.setItem(STORAGE_KEYS.INITIAL_PUSH_DONE, 'true');
 }

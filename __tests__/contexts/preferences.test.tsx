@@ -2,17 +2,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import React from "react";
 
-import { AuthProvider } from "../../auth/AuthContext";
 import { BudgetPreferencesProvider } from "../../contexts/budget-preferences-context";
-import { BudgetSessionProvider } from "../../contexts/budget-session-context";
 import { usePreferences } from "../../contexts/preferences-context";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <AuthProvider>
-    <BudgetSessionProvider>
       <BudgetPreferencesProvider>{children}</BudgetPreferencesProvider>
-    </BudgetSessionProvider>
-  </AuthProvider>
 );
 
 beforeEach(() => {

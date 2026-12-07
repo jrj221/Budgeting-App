@@ -1,8 +1,6 @@
 import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AuthProvider } from '../../auth/AuthContext';
-import { BudgetSessionProvider } from '../../contexts/budget-session-context';
 import { TransactionsProvider, useTransactions } from '../../contexts/transactions-context';
 import type { Transaction } from '../../components/add-transaction-card.presenter';
 import { StorageProvider } from '../../storage/storage-provider';
@@ -21,13 +19,9 @@ function makeTx(overrides: Partial<Transaction> = {}): Transaction {
 }
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
-  <AuthProvider>
-    <BudgetSessionProvider>
-      <StorageProvider>
+  <StorageProvider>
         <TransactionsProvider>{children}</TransactionsProvider>
       </StorageProvider>
-    </BudgetSessionProvider>
-  </AuthProvider>
 );
 
 beforeEach(() => {

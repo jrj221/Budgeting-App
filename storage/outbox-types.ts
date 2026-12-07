@@ -1,15 +1,9 @@
-// SOURCE OF TRUTH: web-apps/Budget/packages/web/src/storage/outbox-types.ts — port changes here manually.
+import type { SyncEntity, SyncTable } from '@/lib/supabase';
 
-import type { Category, Transaction } from '@/components/add-transaction-card.presenter';
-import type { Goal } from '@/utils/goal-calc';
-
+/**
+ * Queued writes awaiting upload. Upserts carry the full entity (last write wins), so replay is
+ * idempotent and order-independent per entity; deletes are idempotent too.
+ */
 export type OutboxEntry =
-  | { id: string; queuedAt: string; budgetId: string; kind: 'addTransaction'; payload: Transaction }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'updateTransaction'; entityId: string; patch: Partial<Transaction> }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'deleteTransaction'; entityId: string }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'addCategory'; payload: Category }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'updateCategory'; entityId: string; patch: Partial<Category> }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'deleteCategory'; entityId: string }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'addGoal'; payload: Goal }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'updateGoal'; entityId: string; patch: Partial<Goal> }
-  | { id: string; queuedAt: string; budgetId: string; kind: 'deleteGoal'; entityId: string };
+  | { id: string; table: SyncTable; kind: 'upsert'; entity: SyncEntity }
+  | { id: string; table: SyncTable; kind: 'delete'; entityId: string };

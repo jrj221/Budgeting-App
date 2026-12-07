@@ -4,9 +4,8 @@ import { loadStorageData, saveStorageData } from './index';
 import { BudgetDataAdapter } from './adapter';
 
 /**
- * BudgetDataAdapter backed by AsyncStorage — the signed-out / no-active-budget path.
- * Wraps the same loadStorageData/saveStorageData calls the app has always used, so
- * signed-out behavior is unchanged (byte-for-byte the same AsyncStorage keys/format).
+ * BudgetDataAdapter backed by AsyncStorage — the on-device store (also the offline-first cache underneath SyncAdapter).
+ * Wraps loadStorageData/saveStorageData (same AsyncStorage keys/format as always).
  *
  * Every mutating call is chained through `queue`, serializing all read-modify-write
  * operations. Without this, firing several mutations back-to-back (e.g. seeding sample
@@ -89,6 +88,11 @@ export class LocalAdapter implements BudgetDataAdapter {
       const { goals } = await loadStorageData();
       await saveStorageData({ goals: goals.filter((g) => g.id !== id) });
     });
+  }
+
+  /** Overwrites the on-device copy with a snapshot pulled from the server. */
+  replaceAll(data: { transactions: Transaction[]; categories: Category[]; goals: Goal[] }): Promise<void> {
+    return this.enqueue(() => saveStorageData(data));
   }
 
   // No onRemoteChange — local-only, nothing to poll.

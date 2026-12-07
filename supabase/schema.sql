@@ -1,0 +1,83 @@
+-- Run this once in the Supabase dashboard (SQL Editor).
+--
+-- Access model: there are no user accounts. Every request carries an `x-app-passcode` header;
+-- RLS allows a row operation only if that header matches the bcrypt hash in app_secret.
+-- The anon/publishable key embedded in the app can do nothing without the passcode.
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- One-row table holding the passcode hash. RLS on + no policies = invisible to the anon key.
+create table if not exists app_secret (
+  id boolean primary key default true check (id),
+  pass_hash text not null
+);
+alter table app_secret enable row level security;
+revoke all on app_secret from anon, authenticated;
+
+-- Set (or change) the passcode — use a long random passphrase (20+ chars); there is no rate limiting.
+-- Replace the placeholder, then run:
+--
+--   insert into app_secret (pass_hash) values (extensions.crypt('YOUR-LONG-PASSPHRASE', extensions.gen_salt('bf')))
+--   on conflict (id) do update set pass_hash = excluded.pass_hash;
+
+create or replace function app_authorized() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from app_secret
+    where pass_hash = crypt(
+      coalesce(current_setting('request.headers', true)::json ->> 'x-app-passcode', ''),
+      pass_hash
+    )
+  );
+$$;
+revoke all on function app_authorized() from public;
+grant execute on function app_authorized() to anon, authenticated;
+
+-- Lets the app tell "wrong passcode" apart from "offline" on first launch.
+create or replace function check_passcode() returns boolean
+language sql stable security invoker as $$ select app_authorized(); $$;
+grant execute on function check_passcode() to anon, authenticated;
+
+create table if not exists categories (
+  id text primary key,
+  name text not null,
+  color text not null,
+  icon text not null,
+  weekly_budget_cents bigint,
+  monthly_override_cents bigint,
+  is_goal boolean not null default false
+);
+
+create table if not exists goals (
+  id text primary key,
+  name text not null,
+  target_cents bigint not null,
+  weekly_contribution_cents bigint not null,
+  weeks_target integer not null,
+  category_id text not null,
+  created_at text not null,
+  creation_mode text not null
+);
+
+create table if not exists transactions (
+  id text primary key,
+  series_id text,
+  mode text not null check (mode in ('spent', 'earned')),
+  amount_cents bigint not null,
+  title text not null,
+  date text not null,
+  category_id text
+);
+create index if not exists transactions_date_idx on transactions (date);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['categories', 'goals', 'transactions'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists passcode_all on %I', t);
+    execute format(
+      'create policy passcode_all on %I for all to anon using (app_authorized()) with check (app_authorized())', t);
+    execute format('grant select, insert, update, delete on %I to anon', t);
+  end loop;
+end $$;

@@ -1,13 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useActiveBudgetKey, useBudgetPreferencesSync } from '@/storage/preferences-sync';
 import { STORAGE_KEYS } from '@/storage/keys';
 
 /**
- * Single source of truth for budget-scoped preferences that live as attrs on the server's
- * Budgets row — currently just requireNamedTransactions. (schemeId also lives on that row
- * server-side for other clients, but this app treats color scheme as a device-local display
- * preference — see theme-context.tsx — so it's read/written there instead, never through here.)
+ * Single source of truth for app preferences — currently just requireNamedTransactions.
+ * Stored on-device only (each phone keeps its own); color scheme lives in theme-context.tsx.
  */
 type BudgetPreferences = {
   requireNamedTransactions: boolean;
@@ -46,49 +43,28 @@ async function saveLocalPreferences(prefs: BudgetPreferences): Promise<void> {
 }
 
 export function BudgetPreferencesProvider({ children }: { children: ReactNode }) {
-  const { active, fetchRemote, pushRemote } = useBudgetPreferencesSync();
-  const budgetKey = useActiveBudgetKey();
   const [preferences, setPreferences] = useState<BudgetPreferences>(DEFAULT_PREFERENCES);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setHydrated(false);
-    if (!active) {
-      readLocalPreferences().then((prefs) => {
-        if (cancelled) return;
-        setPreferences(prefs);
-        setHydrated(true);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    fetchRemote()
-      .then((remote) => {
-        if (cancelled) return;
-        if (remote) {
-          setPreferences({ requireNamedTransactions: remote.requireNamedTransactions });
-        }
-        setHydrated(true);
-      })
-      .catch(() => {
-        if (!cancelled) setHydrated(true);
-      });
+    readLocalPreferences().then((prefs) => {
+      if (cancelled) return;
+      setPreferences(prefs);
+      setHydrated(true);
+    });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [budgetKey]);
+  }, []);
 
   const setRequireNamedTransactions = useCallback(
     (value: boolean) => {
       const next = { ...preferences, requireNamedTransactions: value };
       setPreferences(next);
-      if (active) pushRemote(next);
-      else saveLocalPreferences(next);
+      saveLocalPreferences(next);
     },
-    [preferences, active, pushRemote],
+    [preferences],
   );
 
   const value = useMemo(

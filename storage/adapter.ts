@@ -11,10 +11,9 @@ export type BudgetSnapshot = {
 };
 
 /**
- * Implemented once per storage backend (AsyncStorage vs. the sync API). Contexts call
+ * Implemented once per storage backend (on-device only vs. on-device + Supabase sync). Contexts call
  * through this interface instead of talking to AsyncStorage or fetch() directly, so
- * swapping between local-only and synced-budget modes is a matter of choosing which
- * adapter to hand them, not scattering `if (signedIn)` checks.
+ * switching between local-only and synced modes is just a matter of which adapter they get.
  */
 export interface BudgetDataAdapter {
   hydrate(): Promise<{ transactions: Transaction[]; categories: Category[]; goals: Goal[] }>;

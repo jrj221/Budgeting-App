@@ -5,8 +5,7 @@ import { STORAGE_KEYS } from '@/storage/keys';
 
 /**
  * Color scheme is a per-device display preference, not budget data — it stays in local
- * AsyncStorage always, independent of sign-in state or which budget is active, so switching
- * accounts/budgets never changes how the app looks.
+ * AsyncStorage always and is never synced, so each phone keeps its own look.
  */
 type ThemeContextValue = {
   scheme: ColorScheme;

@@ -29,7 +29,7 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
   const transactionsRef = useRef(transactions);
   transactionsRef.current = transactions;
 
-  // Re-hydrate whenever the active adapter changes (sign-in state or active budget switch).
+  // Re-hydrate whenever the active adapter changes .
   useEffect(() => {
     let cancelled = false;
     setHydrated(false);
