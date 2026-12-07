@@ -70,14 +70,21 @@ create table if not exists transactions (
 );
 create index if not exists transactions_date_idx on transactions (date);
 
-do $$
-declare t text;
-begin
-  foreach t in array array['categories', 'goals', 'transactions'] loop
-    execute format('alter table %I enable row level security', t);
-    execute format('drop policy if exists passcode_all on %I', t);
-    execute format(
-      'create policy passcode_all on %I for all to anon using (app_authorized()) with check (app_authorized())', t);
-    execute format('grant select, insert, update, delete on %I to anon', t);
-  end loop;
-end $$;
+-- RLS: every row operation requires the correct passcode header.
+alter table categories enable row level security;
+drop policy if exists passcode_all on categories;
+create policy passcode_all on categories for all to anon
+  using (app_authorized()) with check (app_authorized());
+grant select, insert, update, delete on categories to anon;
+
+alter table goals enable row level security;
+drop policy if exists passcode_all on goals;
+create policy passcode_all on goals for all to anon
+  using (app_authorized()) with check (app_authorized());
+grant select, insert, update, delete on goals to anon;
+
+alter table transactions enable row level security;
+drop policy if exists passcode_all on transactions;
+create policy passcode_all on transactions for all to anon
+  using (app_authorized()) with check (app_authorized());
+grant select, insert, update, delete on transactions to anon;
