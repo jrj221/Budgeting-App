@@ -13,7 +13,7 @@ export type Category = {
 };
 
 export type RepeatPeriod = "weeks" | "months";
-export type RepeatEndMode = "date" | "count";
+export type RepeatEndMode = "date" | "count" | "indefinite";
 
 export type RepeatConfig = {
 	enabled: boolean;
@@ -48,7 +48,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 		name: "Food",
 		color: "#ef4444",
 		icon: "utensils",
-		weeklyBudgetCents: null,
+		weeklyBudgetCents: 0,
 		monthlyOverrideCents: null,
 		isGoal: false,
 	},
@@ -57,7 +57,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 		name: "Gas",
 		color: "#f59e0b",
 		icon: "gas-pump",
-		weeklyBudgetCents: null,
+		weeklyBudgetCents: 0,
 		monthlyOverrideCents: null,
 		isGoal: false,
 	},
@@ -66,7 +66,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 		name: "Fun",
 		color: "#a855f7",
 		icon: "gamepad",
-		weeklyBudgetCents: null,
+		weeklyBudgetCents: 0,
 		monthlyOverrideCents: null,
 		isGoal: false,
 	},
@@ -75,7 +75,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 		name: "Bills",
 		color: "#3b82f6",
 		icon: "bolt",
-		weeklyBudgetCents: null,
+		weeklyBudgetCents: 0,
 		monthlyOverrideCents: null,
 		isGoal: false,
 	},
@@ -156,7 +156,9 @@ export function formatRepeatSummary(repeat: RepeatConfig): string {
 					day: "numeric",
 					year: repeat.endDate.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
 				})}`
-			: `${repeat.count} times`;
+			: repeat.endMode === "count"
+				? `${repeat.count} times`
+				: "indefinitely";
 	return `${cadence}, ${tail}`;
 }
 
@@ -210,6 +212,16 @@ export function expandRepeatDates(start: Date, repeat: RepeatConfig): Date[] {
 	if (repeat.endMode === "count") {
 		const total = Math.min(Math.max(Math.floor(repeat.count), 1), MAX_OCCURRENCES);
 		for (let i = 1; i < total; i++) {
+			dates.push(addPeriod(start, repeat.every * i, repeat.period));
+		}
+		return dates;
+	}
+
+	if (repeat.endMode === "indefinite") {
+		// Occurrences are materialized upfront (there's no live recurrence engine), so
+		// "indefinitely" still needs a practical cap — reuses the same ceiling as "N times",
+		// which at a weekly cadence covers roughly a decade.
+		for (let i = 1; i < MAX_OCCURRENCES; i++) {
 			dates.push(addPeriod(start, repeat.every * i, repeat.period));
 		}
 		return dates;

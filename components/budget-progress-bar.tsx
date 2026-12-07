@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LayoutChangeEvent, View } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Line, Rect } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Line, Rect } from 'react-native-svg';
 
 type BudgetProgressBarProps = {
   color: string;
@@ -10,8 +10,6 @@ type BudgetProgressBarProps = {
   actualFraction: number;
   /** 0..1 fraction filled by future-planned spending (stacks on top of actual). */
   plannedFraction: number;
-  /** 0..1 position of a pace marker line (e.g. where the user should be right now). */
-  paceMarkerFraction?: number;
   height?: number;
   patternKey: string;
 };
@@ -21,10 +19,13 @@ export function BudgetProgressBar({
   backgroundColor,
   actualFraction,
   plannedFraction,
-  paceMarkerFraction,
   height = 14,
   patternKey,
 }: BudgetProgressBarProps) {
+  // Measured only to compute discrete stripe-line positions for the "planned" overlay —
+  // the solid fills below use percentage widths so they render at the correct size on the
+  // very first frame, instead of popping in at 0% until onLayout fires (which, on a tab
+  // that hasn't been focused/laid out yet, can visibly lag behind first mount).
   const [width, setWidth] = useState(0);
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -45,65 +46,27 @@ export function BudgetProgressBar({
         width: '100%',
         height,
         borderRadius: height / 2,
-        overflow: 'hidden',
         backgroundColor,
+        overflow: 'hidden',
+        flexDirection: 'row',
       }}>
-      {width > 0 && (
-        <Svg width={width} height={height}>
+      <View style={{ width: `${safeActual * 100}%`, height, backgroundColor: color }} />
+      <View style={{ width: `${safePlanned * 100}%`, height, backgroundColor }} />
+      {width > 0 && plannedPx > 0 && (
+        <Svg
+          width={width}
+          height={height}
+          style={{ position: 'absolute', top: 0, left: 0, overflow: 'visible' }}>
           <Defs>
             <ClipPath id={`clip-${patternKey}`}>
               <Rect x={actualPx} y={0} width={plannedPx} height={height} />
             </ClipPath>
           </Defs>
-          <Rect x={0} y={0} width={actualPx} height={height} fill={color} />
-          <Rect
-            x={actualPx}
-            y={0}
-            width={plannedPx}
-            height={height}
-            fill={backgroundColor}
-          />
-          {plannedPx > 0 && (
-            <G clipPath={`url(#clip-${patternKey})`}>
-              {makeStripeLines(actualPx, plannedPx, height).map((s, i) => (
-                <Line
-                  key={i}
-                  x1={s.x1}
-                  y1={s.y1}
-                  x2={s.x2}
-                  y2={s.y2}
-                  stroke={color}
-                  strokeWidth={3}
-                />
-              ))}
-            </G>
-          )}
-          {paceMarkerFraction != null && width > 0 && (() => {
-            const markerX = clamp01(paceMarkerFraction) * width;
-            const r = height / 2 + 1;
-            return (
-              <>
-                <Line
-                  x1={markerX}
-                  y1={0}
-                  x2={markerX}
-                  y2={height}
-                  stroke="#fff"
-                  strokeWidth={2.5}
-                  strokeDasharray="3,2"
-                />
-                <Circle
-                  cx={markerX}
-                  cy={height / 2}
-                  r={r}
-                  fill="none"
-                  stroke="#fff"
-                  strokeWidth={2}
-                  strokeOpacity={0.85}
-                />
-              </>
-            );
-          })()}
+          <G clipPath={`url(#clip-${patternKey})`}>
+            {makeStripeLines(actualPx, plannedPx, height).map((s, i) => (
+              <Line key={i} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={color} strokeWidth={3} />
+            ))}
+          </G>
         </Svg>
       )}
     </View>

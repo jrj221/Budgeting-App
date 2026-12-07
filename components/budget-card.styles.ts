@@ -158,4 +158,53 @@ export const budgetCardStyles = StyleSheet.create({
 		fontSize: 12,
 		color: Palette.textMuted,
 	},
+	bottleGrid: {
+		flexDirection: "row",
+		gap: 16,
+	},
+	bottleColumn: {
+		alignItems: "center",
+		gap: 6,
+	},
+	bottle: {
+		width: 56,
+		height: 140,
+		borderRadius: 16,
+		overflow: "hidden",
+		borderWidth: 1,
+		borderColor: Palette.border,
+		alignSelf: "center",
+	},
+	bottleOver: {
+		borderWidth: 2.5,
+		borderColor: Palette.spent,
+		backgroundColor: Palette.spent + "14",
+	},
+	bottleProjectedOver: {
+		borderWidth: 0,
+	},
+	bottleFill: {
+		position: "absolute",
+		left: -1,
+		right: -1,
+		bottom: -1,
+	},
+	bottleIconBadge: {
+		width: 24,
+		height: 24,
+		borderRadius: 12,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	bottleName: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: Palette.text,
+		textAlign: "center",
+	},
+	bottleMeta: {
+		fontSize: 11,
+		color: Palette.textMuted,
+		textAlign: "center",
+	},
 });

@@ -22,6 +22,7 @@ const MAPPING = {
   'chart.pie.fill': 'pie-chart',
   'gearshape.fill': 'settings',
   'flag.fill': 'flag',
+  'person.crop.circle.fill': 'account-circle',
 } as IconMapping;
 
 /**

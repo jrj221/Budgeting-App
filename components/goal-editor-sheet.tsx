@@ -132,8 +132,7 @@ export function GoalEditorSheet({ visible, goal, onClose }: GoalEditorSheetProps
   const canSave =
     name.trim().length > 0 &&
     targetCents > 0 &&
-    derived.weeks > 0 &&
-    derived.weeklyCents > 0;
+    (mode === 'noLimit' || (derived.weeks > 0 && derived.weeklyCents > 0));
 
   const handleSave = () => {
     if (!canSave) return;
@@ -227,6 +226,7 @@ export function GoalEditorSheet({ visible, goal, onClose }: GoalEditorSheetProps
                 [
                   { id: 'fromWeeks', label: 'Set a deadline' },
                   { id: 'fromWeekly', label: 'Set a weekly amount' },
+                  { id: 'noLimit', label: 'No time limit' },
                 ] as { id: GoalCreationMode; label: string }[]
               ).map((opt) => {
                 const active = mode === opt.id;
@@ -243,7 +243,14 @@ export function GoalEditorSheet({ visible, goal, onClose }: GoalEditorSheetProps
               })}
             </View>
 
-            {mode === 'fromWeeks' ? (
+            {mode === 'noLimit' ? (
+              <View style={[styles.derivedCard, { backgroundColor: scheme.surface }]}>
+                <Text style={[styles.derivedTitle, { color: scheme.textMuted }]}>
+                  No deadline or weekly amount — contribute whenever you like. Progress tracks toward your
+                  target with no expected pace.
+                </Text>
+              </View>
+            ) : mode === 'fromWeeks' ? (
               <>
                 <Text style={[styles.label, { color: scheme.textMuted }]}>Weeks until I want it</Text>
                 <View style={styles.inputRow}>

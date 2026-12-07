@@ -87,12 +87,11 @@ export const budgetEditorStyles = StyleSheet.create({
   editColorBtn: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: Palette.iconMuted,
-    borderStyle: 'dashed',
+    borderColor: Palette.border,
     backgroundColor: Palette.cardBackground,
   },
   editColorBadge: {
@@ -284,6 +283,7 @@ export const budgetEditorStyles = StyleSheet.create({
     fontSize: 13,
     color: Palette.textMuted,
     paddingHorizontal: 4,
+    marginBottom: 12,
   },
   kbAccessory: {
     flexDirection: 'row',

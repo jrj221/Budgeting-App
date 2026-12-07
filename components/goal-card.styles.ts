@@ -70,6 +70,7 @@ export const goalCardStyles = StyleSheet.create({
   pace: {
     fontSize: 12,
     color: Palette.textMuted,
+    marginTop: 10,
   },
   paceComplete: {
     color: Palette.earned,

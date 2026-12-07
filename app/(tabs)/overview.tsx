@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Alert, Modal, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Category, formatCentsDisplay, Transaction } from "@/components/add-transaction-card.presenter";
@@ -10,14 +12,13 @@ import { BudgetEditorSheet } from "@/components/budget-editor-sheet";
 import { chartStyles } from "@/components/charts/charts.styles";
 import { LineChart, LinePoint } from "@/components/charts/line-chart";
 import { PieChart, PieSlice } from "@/components/charts/pie-chart";
-import { GridMenuButton } from "@/components/grid-menu-button";
 import { HelpButton } from "@/components/help-button";
 import { Palette } from "@/constants/colors";
 import { useCategories } from "@/contexts/categories-context";
 import { useGoals } from "@/contexts/goals-context";
 import { useAppTheme } from "@/contexts/theme-context";
-import { TOUR_STEPS, useTour } from "@/contexts/tour-context";
 import { useTransactions } from "@/contexts/transactions-context";
+import { useBudgetCardView } from "@/hooks/use-budget-card-view";
 import { styles } from "@/styles/overview.styles";
 
 const UNCATEGORIZED_KEY = "__uncategorized__";
@@ -49,16 +50,27 @@ export default function OverviewScreen() {
 	const { categories, setCategoryBudget, replaceAll: replaceAllCats } = useCategories();
 	const { getRetiredGoalCategoryMeta } = useGoals();
 	const { scheme } = useAppTheme();
-	const { stepIndex } = useTour();
 	const { width } = useWindowDimensions();
 
 	const chartWidth = width - 40 - 32;
-	const lineHeight = 240;
+	const lineHeight = Math.round(chartWidth / 2.2);
 	const pieSize = Math.min(220, chartWidth);
 
 	const [pieFilter, setPieFilter] = useState<PieFilter>({ kind: "days30" });
 	const [filterOpen, setFilterOpen] = useState(false);
 	const [budgetEditorOpen, setBudgetEditorOpen] = useState(false);
+	const [budgetCardView, setBudgetCardView] = useBudgetCardView();
+
+	// Tab screens stay mounted (lazy: false, detachInactiveScreens: false in the tabs layout),
+	// so Skia's <Canvas> in PieChart never unmounts on tab switch — but its native GPU surface
+	// can still go invalid while the view is hidden, leaving the canvas blank when we come back.
+	// Bumping this key on every focus forces PieChart to remount and reacquire a fresh surface.
+	const [pieChartKey, setPieChartKey] = useState(0);
+	useFocusEffect(
+		useCallback(() => {
+			setPieChartKey((k) => k + 1);
+		}, []),
+	);
 
 	const scrollRef = useRef<ScrollView>(null);
 	const balanceRef = useRef<View>(null);
@@ -75,7 +87,7 @@ export default function OverviewScreen() {
 	const onTourStart = useCallback(() => {
 		if (!needsSampleData) return;
 		tourSnapshotRef.current = { tx: [...transactions], cats: [...categories] };
-		addTransactions(generateSampleTransactions());
+		addTransactions(generateSampleTransactions({ food: "food", gas: "gas", fun: "fun", bills: "bills" }));
 		for (const b of SAMPLE_CATEGORY_BUDGETS) {
 			setCategoryBudget(b.categoryId, b.weeklyCents, b.monthlyOverrideCents);
 		}
@@ -88,17 +100,6 @@ export default function OverviewScreen() {
 		replaceAllCats(snap.cats);
 		tourSnapshotRef.current = null;
 	}, [replaceAllTx, replaceAllCats]);
-
-	const tourStep = stepIndex !== null ? TOUR_STEPS[stepIndex] : null;
-	const isOverviewTourInfo = tourStep?.kind === "info" && tourStep.tabIndex === 0;
-
-	useEffect(() => {
-		if (!isOverviewTourInfo) return;
-		const t = setTimeout(() => {
-			scrollRef.current?.scrollTo({ y: 600, animated: true });
-		}, 0);
-		return () => clearTimeout(t);
-	}, [isOverviewTourInfo]);
 
 	const balanceCents = useMemo(() => {
 		let total = 0;
@@ -135,14 +136,11 @@ export default function OverviewScreen() {
 			<ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 				<View style={styles.header}>
 					<View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-						<View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, flex: 1 }}>
-							<GridMenuButton />
-							<View style={{ flex: 1 }}>
-								<Text style={[styles.title, { color: scheme.text }]}>Home</Text>
-								<Text style={[styles.subtitle, { color: scheme.textMuted }]}>
-									Where your money goes — past and projected.
-								</Text>
-							</View>
+						<View style={{ flex: 1 }}>
+							<Text style={[styles.title, { color: scheme.text }]}>Home</Text>
+							<Text style={[styles.subtitle, { color: scheme.textMuted }]}>
+								Where your money goes — past and projected.
+							</Text>
 						</View>
 						<HelpButton
 							steps={OVERVIEW_HELP_STEPS}
@@ -186,7 +184,7 @@ export default function OverviewScreen() {
 				</View>
 
 				<View ref={budgetRef} collapsable={false}>
-					<BudgetCard onOpenEditor={() => setBudgetEditorOpen(true)} />
+					<BudgetCard onOpenEditor={() => setBudgetEditorOpen(true)} view={budgetCardView} />
 				</View>
 
 				<View
@@ -252,6 +250,7 @@ export default function OverviewScreen() {
 						<>
 							<View style={styles.pieRow}>
 								<PieChart
+									key={pieChartKey}
 									data={pieData}
 									size={pieSize}
 									innerRatio={0.55}
@@ -306,7 +305,12 @@ export default function OverviewScreen() {
 				onClose={() => setFilterOpen(false)}
 			/>
 
-			<BudgetEditorSheet visible={budgetEditorOpen} onClose={() => setBudgetEditorOpen(false)} />
+			<BudgetEditorSheet
+				visible={budgetEditorOpen}
+				onClose={() => setBudgetEditorOpen(false)}
+				view={budgetCardView}
+				onViewChange={setBudgetCardView}
+			/>
 		</SafeAreaView>
 	);
 }

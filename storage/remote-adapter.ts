@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, AppStateStatus } from 'react-native';
 import { Category, Transaction } from '@/components/add-transaction-card.presenter';
 import { Goal } from '@/utils/goal-calc';
@@ -10,6 +11,27 @@ const POLL_INTERVAL_MS = 20_000;
 
 function newOutboxId(): string {
   return `outbox-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function cacheKey(budgetId: string): string {
+  return `budget:remote-cache:${budgetId}`;
+}
+
+async function readCache(budgetId: string): Promise<BudgetSnapshot | null> {
+  try {
+    const raw = await AsyncStorage.getItem(cacheKey(budgetId));
+    return raw ? (JSON.parse(raw) as BudgetSnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(budgetId: string, snapshot: BudgetSnapshot): Promise<void> {
+  try {
+    await AsyncStorage.setItem(cacheKey(budgetId), JSON.stringify(snapshot));
+  } catch {
+    // best-effort
+  }
 }
 
 /**
@@ -26,6 +48,14 @@ function newOutboxId(): string {
  * Polling via onRemoteChange is the mechanism that reconciles with server truth and picks
  * up other members' changes; it also drains the outbox on every successful poll, as a
  * fallback for a missed NetInfo reconnect event.
+ *
+ * hydrate() is stale-while-revalidate: it returns a locally-cached snapshot instantly
+ * when one exists (no network round-trip on the hot path — this is what makes opening
+ * History/Overview for an already-visited budget feel instant instead of blocking on a
+ * fetch), and falls back to a live fetch only when there's no cache yet (first-ever
+ * open of this budget on this device). Either way, onRemoteChange's first poll (fired
+ * immediately on mount by callers) refreshes it moments later and updates the cache, so
+ * the UI is never stuck on stale data for more than one poll interval.
  */
 export class RemoteAdapter implements BudgetDataAdapter {
   private budgetId: string;
@@ -35,7 +65,16 @@ export class RemoteAdapter implements BudgetDataAdapter {
   }
 
   async hydrate(): Promise<{ transactions: Transaction[]; categories: Category[]; goals: Goal[] }> {
+    const cached = await readCache(this.budgetId);
+    if (cached) {
+      return {
+        transactions: cached.transactions,
+        categories: cached.categories,
+        goals: cached.goals,
+      };
+    }
     const snapshot = await syncApi.getBudgetData(this.budgetId);
+    writeCache(this.budgetId, snapshot).catch(() => {});
     return {
       transactions: snapshot.transactions,
       categories: snapshot.categories,
@@ -110,6 +149,7 @@ export class RemoteAdapter implements BudgetDataAdapter {
       try {
         const snapshot = await syncApi.getBudgetData(this.budgetId);
         await drainOutbox();
+        writeCache(this.budgetId, snapshot).catch(() => {});
         if (!stopped) cb(snapshot);
       } catch {
         // transient network/auth error — next poll will retry

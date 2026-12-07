@@ -10,13 +10,15 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { configureApiAuth } from '@/api/client';
 import * as syncApi from '@/sync/api';
+import { saveStorageData } from '@/storage';
 import { isCognitoConfigured, userPool } from './cognito';
 
-const REFRESH_TOKEN_KEY = 'budget:cognitoRefreshToken';
-const USERNAME_KEY = 'budget:cognitoUsername';
+const REFRESH_TOKEN_KEY = 'budget.cognitoRefreshToken';
+const USERNAME_KEY = 'budget.cognitoUsername';
 
 interface AuthUser {
   email: string;
+  username: string;
 }
 
 interface AuthContextValue {
@@ -24,18 +26,20 @@ interface AuthContextValue {
   initializing: boolean;
   /** False when the app has no Cognito backend configured — sign-in/up UI should hide itself. */
   authAvailable: boolean;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, username: string) => Promise<void>;
   confirmSignUp: (email: string, code: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
+  changeUsername: (username: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function sessionToUser(session: CognitoUserSession): AuthUser {
   const email = session.getIdToken().payload.email as string;
-  return { email };
+  const username = (session.getIdToken().payload['custom:username'] as string | undefined) ?? email;
+  return { email, username };
 }
 
 function requirePool() {
@@ -98,10 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshIdToken]);
 
   const signUp = useCallback(
-    (email: string, password: string) =>
+    (email: string, password: string, username: string) =>
       new Promise<void>((resolve, reject) => {
         const pool = requirePool();
-        const attributes = [new CognitoUserAttribute({ Name: 'email', Value: email })];
+        const attributes = [
+          new CognitoUserAttribute({ Name: 'email', Value: email }),
+          new CognitoUserAttribute({ Name: 'custom:username', Value: username }),
+        ];
         pool.signUp(email, password, attributes, [], (err) => {
           if (err) reject(err);
           else resolve();
@@ -141,6 +148,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [getCurrentCognitoUser],
   );
 
+  // Local storage is only ever meant to hold pre-sign-in staging data — it should already be
+  // empty by the time a signed-in session ends (migration drains it on sign-in/sign-up), but
+  // wipe it defensively so any stray local writes never resurface as "my data is back" for
+  // whoever uses this device next (a different account, staying signed out, or a fresh sign-up
+  // after deleting this account).
+  const wipeLocalStorage = useCallback(() => saveStorageData({ transactions: [], categories: [], goals: [] }), []);
+
   const signOut = useCallback(async () => {
     if (isCognitoConfigured) {
       const cognitoUser = userPool!.getCurrentUser();
@@ -149,20 +163,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     idTokenRef.current = undefined;
     await SecureStore.deleteItemAsync(USERNAME_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await wipeLocalStorage();
     setUser(null);
-  }, []);
+  }, [wipeLocalStorage]);
+
+  const changeUsername = useCallback(
+    (username: string) =>
+      new Promise<void>((resolve, reject) => {
+        const cognitoUser = userPool?.getCurrentUser();
+        if (!cognitoUser) {
+          reject(new Error('Not signed in'));
+          return;
+        }
+        cognitoUser.getSession((sessionErr: Error | null, session: CognitoUserSession | null) => {
+          if (sessionErr || !session) {
+            reject(sessionErr ?? new Error('No active session'));
+            return;
+          }
+          cognitoUser.updateAttributes(
+            [new CognitoUserAttribute({ Name: 'custom:username', Value: username })],
+            (updateErr) => {
+              if (updateErr) {
+                reject(updateErr);
+                return;
+              }
+              cognitoUser.refreshSession(session.getRefreshToken(), (refreshErr, refreshed: CognitoUserSession) => {
+                if (refreshErr || !refreshed) {
+                  reject(refreshErr ?? new Error('Could not refresh session'));
+                  return;
+                }
+                idTokenRef.current = refreshed.getIdToken().getJwtToken();
+                setUser(sessionToUser(refreshed));
+                resolve();
+              });
+            },
+          );
+        });
+      }),
+    [],
+  );
 
   const deleteAccount = useCallback(async () => {
     await syncApi.deleteAccount();
     idTokenRef.current = undefined;
     await SecureStore.deleteItemAsync(USERNAME_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await wipeLocalStorage();
     setUser(null);
-  }, []);
+  }, [wipeLocalStorage]);
 
   const value = useMemo(
-    () => ({ user, initializing, authAvailable: isCognitoConfigured, signUp, confirmSignUp, signIn, signOut, deleteAccount }),
-    [user, initializing, signUp, confirmSignUp, signIn, signOut, deleteAccount],
+    () => ({
+      user,
+      initializing,
+      authAvailable: isCognitoConfigured,
+      signUp,
+      confirmSignUp,
+      signIn,
+      signOut,
+      deleteAccount,
+      changeUsername,
+    }),
+    [user, initializing, signUp, confirmSignUp, signIn, signOut, deleteAccount, changeUsername],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

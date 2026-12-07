@@ -2,7 +2,7 @@
 
 import { Transaction } from '@/components/add-transaction-card.presenter';
 
-export type GoalCreationMode = 'fromWeekly' | 'fromWeeks';
+export type GoalCreationMode = 'fromWeekly' | 'fromWeeks' | 'noLimit';
 
 export type Goal = {
   id: string;
@@ -35,6 +35,9 @@ export type GoalProgress = {
 export function computeGoalDerived(
   draft: GoalDraft,
 ): { weeklyCents: number; weeks: number } {
+  if (draft.mode === 'noLimit') {
+    return { weeklyCents: 0, weeks: 0 };
+  }
   if (draft.mode === 'fromWeekly') {
     const weekly = Math.max(0, draft.weeklyContributionCents);
     const weeks =

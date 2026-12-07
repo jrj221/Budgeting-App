@@ -1,45 +1,37 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { COLOR_SCHEMES, DEFAULT_COLOR_SCHEME_ID } from '@/constants/colors';
 import { useActiveBudgetKey, useBudgetPreferencesSync } from '@/storage/preferences-sync';
 import { STORAGE_KEYS } from '@/storage/keys';
 
 /**
- * Single source of truth for the two budget-scoped preferences that live together as
- * attrs on the server's Budgets row (requireNamedTransactions, schemeId) — consolidated
- * here so pushing an update to one never clobbers the other with a stale value.
- * theme-context and preferences-context both read/write through this.
+ * Single source of truth for budget-scoped preferences that live as attrs on the server's
+ * Budgets row — currently just requireNamedTransactions. (schemeId also lives on that row
+ * server-side for other clients, but this app treats color scheme as a device-local display
+ * preference — see theme-context.tsx — so it's read/written there instead, never through here.)
  */
 type BudgetPreferences = {
   requireNamedTransactions: boolean;
-  schemeId: string;
 };
 
 type BudgetPreferencesContextValue = {
   preferences: BudgetPreferences;
   hydrated: boolean;
   setRequireNamedTransactions: (value: boolean) => void;
-  setSchemeId: (id: string) => void;
 };
 
 const DEFAULT_PREFERENCES: BudgetPreferences = {
   requireNamedTransactions: true,
-  schemeId: DEFAULT_COLOR_SCHEME_ID,
 };
 
 const BudgetPreferencesContext = createContext<BudgetPreferencesContextValue | null>(null);
 
 async function readLocalPreferences(): Promise<BudgetPreferences> {
   try {
-    const [rawPrefs, rawScheme] = await Promise.all([
-      AsyncStorage.getItem(STORAGE_KEYS.PREFERENCES),
-      AsyncStorage.getItem(STORAGE_KEYS.SCHEME_ID),
-    ]);
+    const rawPrefs = await AsyncStorage.getItem(STORAGE_KEYS.PREFERENCES);
     const requireNamedTransactions = rawPrefs
       ? { ...DEFAULT_PREFERENCES, ...(JSON.parse(rawPrefs) as Partial<BudgetPreferences>) }.requireNamedTransactions
       : DEFAULT_PREFERENCES.requireNamedTransactions;
-    const schemeId = rawScheme && COLOR_SCHEMES.some((s) => s.id === rawScheme) ? rawScheme : DEFAULT_COLOR_SCHEME_ID;
-    return { requireNamedTransactions, schemeId };
+    return { requireNamedTransactions };
   } catch {
     return DEFAULT_PREFERENCES;
   }
@@ -47,8 +39,7 @@ async function readLocalPreferences(): Promise<BudgetPreferences> {
 
 async function saveLocalPreferences(prefs: BudgetPreferences): Promise<void> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify({ requireNamedTransactions: prefs.requireNamedTransactions }));
-    await AsyncStorage.setItem(STORAGE_KEYS.SCHEME_ID, prefs.schemeId);
+    await AsyncStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify(prefs));
   } catch {
     // best-effort
   }
@@ -77,10 +68,7 @@ export function BudgetPreferencesProvider({ children }: { children: ReactNode })
       .then((remote) => {
         if (cancelled) return;
         if (remote) {
-          setPreferences({
-            requireNamedTransactions: remote.requireNamedTransactions,
-            schemeId: COLOR_SCHEMES.some((s) => s.id === remote.schemeId) ? remote.schemeId : DEFAULT_COLOR_SCHEME_ID,
-          });
+          setPreferences({ requireNamedTransactions: remote.requireNamedTransactions });
         }
         setHydrated(true);
       })
@@ -93,31 +81,19 @@ export function BudgetPreferencesProvider({ children }: { children: ReactNode })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [budgetKey]);
 
-  const commit = useCallback(
-    (next: BudgetPreferences) => {
+  const setRequireNamedTransactions = useCallback(
+    (value: boolean) => {
+      const next = { ...preferences, requireNamedTransactions: value };
       setPreferences(next);
       if (active) pushRemote(next);
       else saveLocalPreferences(next);
     },
-    [active, pushRemote],
-  );
-
-  const setRequireNamedTransactions = useCallback(
-    (value: boolean) => commit({ ...preferences, requireNamedTransactions: value }),
-    [preferences, commit],
-  );
-
-  const setSchemeId = useCallback(
-    (id: string) => {
-      if (!COLOR_SCHEMES.some((s) => s.id === id)) return;
-      commit({ ...preferences, schemeId: id });
-    },
-    [preferences, commit],
+    [preferences, active, pushRemote],
   );
 
   const value = useMemo(
-    () => ({ preferences, hydrated, setRequireNamedTransactions, setSchemeId }),
-    [preferences, hydrated, setRequireNamedTransactions, setSchemeId],
+    () => ({ preferences, hydrated, setRequireNamedTransactions }),
+    [preferences, hydrated, setRequireNamedTransactions],
   );
 
   return <BudgetPreferencesContext.Provider value={value}>{children}</BudgetPreferencesContext.Provider>;

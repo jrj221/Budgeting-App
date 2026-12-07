@@ -17,23 +17,37 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 
 import { Category } from "@/components/add-transaction-card.presenter";
 import { budgetEditorStyles as styles } from "@/components/budget-editor-sheet.styles";
-import { ColorPickerModal } from "@/components/color-picker-modal";
-import { IconPickerModal } from "@/components/icon-picker-modal";
+import { CategoryEditorModal } from "@/components/category-editor-modal";
 import { Palette, pickNextCategoryColor } from "@/constants/colors";
 import { useCategories } from "@/contexts/categories-context";
 import { useAppTheme } from "@/contexts/theme-context";
+import { BudgetCardView } from "@/hooks/use-budget-card-view";
 
 const ACCESSORY_ID = "budget-editor-done";
+
+const VIEW_LABELS: Record<BudgetCardView, string> = {
+	bar: "Progress Bar",
+	fill: "Fill",
+};
 
 type BudgetEditorSheetProps = {
 	visible: boolean;
 	onClose: () => void;
+	view: BudgetCardView;
+	onViewChange: (view: BudgetCardView) => void;
 	/** When true, primary button reads "Save and continue" and a Skip option is shown. */
 	tourMode?: boolean;
 	onSkip?: () => void;
 };
 
-export function BudgetEditorSheet({ visible, onClose, tourMode = false, onSkip }: BudgetEditorSheetProps) {
+export function BudgetEditorSheet({
+	visible,
+	onClose,
+	view,
+	onViewChange,
+	tourMode = false,
+	onSkip,
+}: BudgetEditorSheetProps) {
 	const { scheme } = useAppTheme();
 	const {
 		categories,
@@ -110,6 +124,32 @@ export function BudgetEditorSheet({ visible, onClose, tourMode = false, onSkip }
 							to manual to set it yourself.
 						</Text>
 
+						<View style={[viewToggleStyles.track, { backgroundColor: scheme.toggleTrack }]}>
+							{(Object.keys(VIEW_LABELS) as BudgetCardView[]).map((v) => {
+								const active = view === v;
+								return (
+									<Pressable
+										key={v}
+										onPress={() => onViewChange(v)}
+										style={[
+											viewToggleStyles.btn,
+											active && [viewToggleStyles.btnActive, { backgroundColor: scheme.background }],
+										]}
+									>
+										<Text
+											style={[
+												viewToggleStyles.text,
+												{ color: scheme.textMuted },
+												active && [viewToggleStyles.textActive, { color: scheme.text }],
+											]}
+										>
+											{VIEW_LABELS[v]}
+										</Text>
+									</Pressable>
+								);
+							})}
+						</View>
+
 						<View style={styles.list}>
 							{categories
 								.filter((c) => !c.isGoal)
@@ -181,8 +221,7 @@ function CategoryRow({
 	const { scheme } = useAppTheme();
 	const [editingName, setEditingName] = useState(false);
 	const [draftName, setDraftName] = useState(category.name);
-	const [colorPickerOpen, setColorPickerOpen] = useState(false);
-	const [iconPickerOpen, setIconPickerOpen] = useState(false);
+	const [editorOpen, setEditorOpen] = useState(false);
 	const [weeklyDraft, setWeeklyDraft] = useState(
 		category.weeklyBudgetCents != null ? String(Math.round(category.weeklyBudgetCents / 100)) : "",
 	);
@@ -235,19 +274,9 @@ function CategoryRow({
 		<View style={[styles.catRow, { backgroundColor: scheme.surface }]}>
 			<View style={styles.catRowTop}>
 				<Pressable
-					onPress={() => setColorPickerOpen(true)}
+					onPress={() => setEditorOpen(true)}
 					hitSlop={6}
-					style={[styles.editColorBtn, { backgroundColor: scheme.background }]}
-				>
-					<View style={[styles.catDot, { backgroundColor: category.color }]} />
-					<View style={[styles.editColorBadge, { backgroundColor: scheme.background }]}>
-						<Ionicons name="color-palette" size={10} color={Palette.iconMuted} />
-					</View>
-				</Pressable>
-				<Pressable
-					onPress={() => setIconPickerOpen(true)}
-					hitSlop={6}
-					style={[styles.editColorBtn, { backgroundColor: scheme.background }]}
+					style={[styles.editColorBtn, { backgroundColor: category.color + "22" }]}
 				>
 					<FontAwesome5 name={category.icon as any} size={14} color={category.color} solid />
 				</Pressable>
@@ -272,20 +301,19 @@ function CategoryRow({
 				</Pressable>
 			</View>
 
-			<ColorPickerModal
-				visible={colorPickerOpen}
-				initialColor={category.color}
-				title={`Color for ${category.name}`}
-				onClose={() => setColorPickerOpen(false)}
-				onSelect={(hex) => onSetColor(category.id, hex)}
-			/>
-			<IconPickerModal
-				visible={iconPickerOpen}
-				selected={category.icon}
+			<CategoryEditorModal
+				visible={editorOpen}
+				name={category.name}
 				color={category.color}
-				title={`Icon for ${category.name}`}
-				onClose={() => setIconPickerOpen(false)}
-				onSelect={(ic) => onSetIcon(category.id, ic)}
+				icon={category.icon}
+				title="Edit category"
+				onClose={() => setEditorOpen(false)}
+				onSave={({ name, color, icon }) => {
+					if (name !== category.name) onRename(category.id, name);
+					if (color !== category.color) onSetColor(category.id, color);
+					if (icon !== category.icon) onSetIcon(category.id, icon);
+				}}
+				onDelete={() => onDelete(category.id)}
 			/>
 
 			<View style={styles.budgetRow}>
@@ -380,8 +408,7 @@ function AddCategoryRow({
 	const [name, setName] = useState("");
 	const [color, setColor] = useState<string>(() => pickNextCategoryColor(existingColors));
 	const [icon, setIcon] = useState("tag");
-	const [colorPickerOpen, setColorPickerOpen] = useState(false);
-	const [iconPickerOpen, setIconPickerOpen] = useState(false);
+	const [editorOpen, setEditorOpen] = useState(false);
 
 	// Re-suggest a color whenever the existing palette shifts (after add/delete) and
 	// the user hasn't manually picked a still-present color.
@@ -405,21 +432,11 @@ function AddCategoryRow({
 		<View style={[styles.addColumn, { backgroundColor: scheme.surface, borderColor: scheme.border }]}>
 			<View style={styles.addColumnHeader}>
 				<Pressable
-					onPress={() => setColorPickerOpen(true)}
+					onPress={() => setEditorOpen(true)}
 					hitSlop={6}
-					style={[styles.editColorBtn, { backgroundColor: scheme.background }]}
+					style={[styles.editColorBtn, { backgroundColor: color + "22" }]}
 				>
-					<View style={[styles.catDot, { backgroundColor: color }]} />
-					<View style={[styles.editColorBadge, { backgroundColor: scheme.background }]}>
-						<Ionicons name="color-palette" size={10} color={Palette.iconMuted} />
-					</View>
-				</Pressable>
-				<Pressable
-					onPress={() => setIconPickerOpen(true)}
-					hitSlop={6}
-					style={[styles.editColorBtn, { backgroundColor: color + "18" }]}
-				>
-					<Ionicons name="apps-sharp" size={14} color={color} />
+					<FontAwesome5 name={icon as any} size={14} color={color} solid />
 				</Pressable>
 				<Text style={[styles.addColumnTitle, { color: scheme.text }]}>Add a budget</Text>
 			</View>
@@ -445,21 +462,47 @@ function AddCategoryRow({
 				</Pressable>
 			</View>
 
-			<ColorPickerModal
-				visible={colorPickerOpen}
-				initialColor={color}
-				title="Pick a color"
-				onClose={() => setColorPickerOpen(false)}
-				onSelect={setColor}
-			/>
-			<IconPickerModal
-				visible={iconPickerOpen}
-				selected={icon}
+			<CategoryEditorModal
+				visible={editorOpen}
+				name={name}
 				color={color}
-				title="Pick an icon"
-				onClose={() => setIconPickerOpen(false)}
-				onSelect={setIcon}
+				icon={icon}
+				title="Color & icon"
+				showName={false}
+				onClose={() => setEditorOpen(false)}
+				onSave={(fields) => {
+					setColor(fields.color);
+					setIcon(fields.icon);
+				}}
 			/>
 		</View>
 	);
 }
+
+const viewToggleStyles = {
+	track: {
+		flexDirection: "row" as const,
+		borderRadius: 999,
+		padding: 3,
+		marginBottom: 12,
+	},
+	btn: {
+		flex: 1,
+		paddingVertical: 8,
+		alignItems: "center" as const,
+		borderRadius: 999,
+	},
+	btnActive: {
+		shadowColor: Palette.shadow,
+		shadowOpacity: 0.06,
+		shadowOffset: { width: 0, height: 2 },
+		shadowRadius: 4,
+	},
+	text: {
+		fontSize: 13,
+		fontWeight: "600" as const,
+	},
+	textActive: {
+		fontWeight: "700" as const,
+	},
+};

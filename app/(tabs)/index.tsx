@@ -11,7 +11,7 @@ import { styles } from "@/styles/index.styles";
 const ADD_HELP_STEPS = [
 	{ title: "Spent or Earned", body: "Toggle between Spent (an expense) and Earned (income) before logging." },
 	{ title: "Amount", body: "Tap the amount area and type the dollar value. No decimal needed — the last two digits are always cents, so 1250 = $12.50." },
-	{ title: "Title", body: "Give the transaction a name. You can leave it blank if you have the 'Require name' preference turned off in Settings." },
+	{ title: "Title", body: "Give the transaction a name. You can leave it blank if you have 'Require named transactions' turned off in the Account tab." },
 	{ title: "Date", body: "Defaults to today. Tap to pick a past or future date — future-dated transactions appear in the Upcoming tab in History." },
 	{ title: "Category", body: "Assign a category so the Home screen can group and chart your spending. Tap + to create a new one." },
 	{ title: "Repeat", body: "Turn this on to log recurring transactions. Choose a frequency and end condition and the app creates the whole series at once." },

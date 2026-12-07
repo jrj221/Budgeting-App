@@ -35,7 +35,7 @@ export type StoredGoal = {
   weeksTarget: number;
   categoryId: string;
   createdAt: string;
-  creationMode: 'fromWeekly' | 'fromWeeks';
+  creationMode: 'fromWeekly' | 'fromWeeks' | 'noLimit';
 };
 
 export type StoredData = {

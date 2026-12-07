@@ -8,6 +8,7 @@ import {
 } from '@/components/add-transaction-card.presenter';
 import { pickNextCategoryColor } from '@/constants/colors';
 import { useActiveDataAdapter } from '@/storage/storage-provider';
+import { sameEntities } from '@/utils/same-entities';
 
 type CategoriesContextValue = {
   categories: Category[];
@@ -57,7 +58,8 @@ export function CategoriesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!adapter.onRemoteChange) return;
     return adapter.onRemoteChange((snapshot) => {
-      setCategories(snapshot.categories.length > 0 ? snapshot.categories : DEFAULT_CATEGORIES);
+      const next = snapshot.categories.length > 0 ? snapshot.categories : DEFAULT_CATEGORIES;
+      setCategories((prev) => (sameEntities(prev, next) ? prev : next));
     });
   }, [adapter]);
 

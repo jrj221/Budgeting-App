@@ -1,7 +1,5 @@
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS } from "react-native-reanimated";
+import { GestureResponderEvent, Text, View } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
 
 import { chartStyles as styles } from "@/components/charts/charts.styles";
@@ -90,16 +88,15 @@ export function LineChart({
 
 	const clearActive = () => setActiveIdx(null);
 
-	const pan = useMemo(
-		() =>
-			Gesture.Pan()
-				.minDistance(0)
-				.onBegin((e) => runOnJS(updateActiveByX)(e.x))
-				.onUpdate((e) => runOnJS(updateActiveByX)(e.x))
-				.onFinalize(() => runOnJS(clearActive)()),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[projected],
-	);
+	// Native touch events instead of react-native-gesture-handler's Gesture.Pan(): a Pan
+	// gesture nested inside a (vertically) scrolling ScrollView has to negotiate with the
+	// scroll view's own gesture recognizer, and that negotiation has proven unreliable here
+	// across RNGH parameter tuning — plain onTouchStart/onTouchMove/onTouchEnd sidesteps the
+	// negotiation entirely: a touch on this view is handled here immediately, since dragging
+	// horizontally across a chart was never meant to also scroll the page vertically anyway.
+	const handleTouch = (e: GestureResponderEvent) => {
+		updateActiveByX(e.nativeEvent.locationX);
+	};
 
 	if (projected.length < 2) {
 		return (
@@ -127,8 +124,13 @@ export function LineChart({
 				)}
 			</View>
 
-			<GestureDetector gesture={pan}>
-				<View style={[styles.canvasWrap, { width, height }]}>
+			<View
+				style={[styles.canvasWrap, { width, height }]}
+				onTouchStart={handleTouch}
+				onTouchMove={handleTouch}
+				onTouchEnd={clearActive}
+				onTouchCancel={clearActive}
+			>
 					<Svg width={width} height={height}>
 						{yTicks.map((tick) => {
 							const yPx = projectY(tick, niceYMin, niceYMax, innerH);
@@ -235,8 +237,7 @@ export function LineChart({
 							</Text>
 						);
 					})}
-				</View>
-			</GestureDetector>
+			</View>
 		</View>
 	);
 }

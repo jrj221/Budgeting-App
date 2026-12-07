@@ -8,23 +8,14 @@ import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Palette } from "@/constants/colors";
 import { useAppTheme } from "@/contexts/theme-context";
-import { TOUR_STEPS, useTour } from "@/contexts/tour-context";
 
 type IconName = ComponentProps<typeof IconSymbol>["name"];
 
-function TourAwareTabIcon({ color, name, tabIndex }: { color: ColorValue; name: IconName; tabIndex: number }) {
-	const { stepIndex } = useTour();
-	const step = stepIndex !== null ? TOUR_STEPS[stepIndex] : null;
-	const isTarget = step?.kind === "tap-tab" && step.tabIndex === tabIndex;
-	return <IconSymbol size={28} name={name} color={isTarget ? Palette.brand : color} />;
+function TabIcon({ color, name }: { color: ColorValue; name: IconName }) {
+	return <IconSymbol size={28} name={name} color={color} />;
 }
 
 function AddTabButton({ onPress, accessibilityLabel, accessibilityState }: BottomTabBarButtonProps) {
-	const { scheme } = useAppTheme();
-	const { stepIndex } = useTour();
-	const step = stepIndex !== null ? TOUR_STEPS[stepIndex] : null;
-	const isTarget = step?.kind === "tap-tab" && step.tabIndex === 2;
-
 	return (
 		<Pressable
 			onPress={(e) => {
@@ -37,12 +28,7 @@ function AddTabButton({ onPress, accessibilityLabel, accessibilityState }: Botto
 			accessibilityLabel={accessibilityLabel}
 			accessibilityState={accessibilityState}
 		>
-			<View
-				style={[
-					styles.addTabBtn,
-					{ backgroundColor: isTarget ? scheme.lineChart : Palette.brand },
-				]}
-			>
+			<View style={[styles.addTabBtn, { backgroundColor: Palette.brand }]}>
 				<Ionicons name="add" size={28} color="#fff" />
 			</View>
 		</Pressable>
@@ -73,14 +59,14 @@ export default function TabLayout() {
 				name="overview"
 				options={{
 					title: "Home",
-					tabBarIcon: ({ color }) => <TourAwareTabIcon color={color} name="house.fill" tabIndex={0} />,
+					tabBarIcon: ({ color }) => <TabIcon color={color} name="house.fill" />,
 				}}
 			/>
 			<Tabs.Screen
 				name="goals"
 				options={{
 					title: "Goals",
-					tabBarIcon: ({ color }) => <TourAwareTabIcon color={color} name="flag.fill" tabIndex={1} />,
+					tabBarIcon: ({ color }) => <TabIcon color={color} name="flag.fill" />,
 				}}
 			/>
 			<Tabs.Screen
@@ -94,14 +80,14 @@ export default function TabLayout() {
 				name="history"
 				options={{
 					title: "History",
-					tabBarIcon: ({ color }) => <TourAwareTabIcon color={color} name="clock.fill" tabIndex={3} />,
+					tabBarIcon: ({ color }) => <TabIcon color={color} name="clock.fill" />,
 				}}
 			/>
 			<Tabs.Screen
-				name="settings"
+				name="account"
 				options={{
-					title: "Settings",
-					tabBarIcon: ({ color }) => <TourAwareTabIcon color={color} name="gearshape.fill" tabIndex={4} />,
+					title: "Account",
+					tabBarIcon: ({ color }) => <TabIcon color={color} name="person.crop.circle.fill" />,
 				}}
 			/>
 		</Tabs>

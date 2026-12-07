@@ -30,15 +30,14 @@ export async function migrateLocalDataToBudget(budgetId: string): Promise<void> 
     return;
   }
 
-  for (const cat of data.categories) {
-    await createIfAbsent(() => syncApi.createCategory(budgetId, cat));
-  }
-  for (const goal of data.goals) {
-    await createIfAbsent(() => syncApi.createGoal(budgetId, goal));
-  }
-  for (const tx of data.transactions) {
-    await createIfAbsent(() => syncApi.createTransaction(budgetId, tx));
-  }
+  // Categories and goals have no ordering dependency on each other, but transactions
+  // reference categoryId, so they wait until both of those batches have landed. Within each
+  // batch, requests fan out in parallel (capped) instead of one full round-trip at a time —
+  // sequential awaits here directly added seconds to sign-in for anyone with more than a
+  // handful of local rows to migrate (e.g. from testing with seeded sample data).
+  await runWithConcurrency(data.categories, (cat) => createIfAbsent(() => syncApi.createCategory(budgetId, cat)));
+  await runWithConcurrency(data.goals, (goal) => createIfAbsent(() => syncApi.createGoal(budgetId, goal)));
+  await runWithConcurrency(data.transactions, (tx) => createIfAbsent(() => syncApi.createTransaction(budgetId, tx)));
 
   await saveStorageData({ transactions: [], categories: [], goals: [] });
   await AsyncStorage.setItem(flagKey, 'true');
@@ -51,4 +50,18 @@ async function createIfAbsent(fn: () => Promise<unknown>): Promise<void> {
     if (err instanceof ApiError && err.status === 409) return;
     throw err;
   }
+}
+
+const MIGRATION_CONCURRENCY = 8;
+
+/** Runs `fn` over `items` with at most `MIGRATION_CONCURRENCY` requests in flight at once. */
+async function runWithConcurrency<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
+  let index = 0;
+  async function worker() {
+    while (index < items.length) {
+      const item = items[index++];
+      await fn(item);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(MIGRATION_CONCURRENCY, items.length) }, worker));
 }

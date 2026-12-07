@@ -125,7 +125,11 @@ export function ScreenTourOverlay() {
 	const hx = highlight.x - HIGHLIGHT_PADDING;
 	const hy = highlight.y - HIGHLIGHT_PADDING;
 	const hw = highlight.width + HIGHLIGHT_PADDING * 2;
-	const hh = highlight.height + HIGHLIGHT_PADDING * 2;
+	// Clamp the ring's bottom edge to stay above the tab bar — a tall highlighted element (e.g.
+	// the pie chart's legend with many categories) can measure past the visible area otherwise,
+	// drawing the border ring and dim overlay through the tab bar.
+	const maxBottom = screenH - tabBarBottom - 4;
+	const hh = Math.max(0, Math.min(highlight.height + HIGHLIGHT_PADDING * 2, maxBottom - hy));
 
 	// Decide whether to show the tooltip above or below the highlighted area.
 	const spaceBelow = screenH - tabBarBottom - (hy + hh);

@@ -86,12 +86,6 @@ export function GoalCard({ goal, color, onEdit, sectionRefs }: GoalCardProps) {
     .reduce((sum, tx) => sum + tx.amountCents, 0);
   const plannedFraction = goal.targetCents > 0 ? futureCents / goal.targetCents : 0;
 
-  // Pace marker: only show when week > 0 and user isn't already exactly on expected pace
-  const paceMarkerFraction =
-    goal.targetCents > 0 && completedWeeks > 0 && progress.netCents !== expectedNet
-      ? Math.min(1, expectedNet / goal.targetCents)
-      : undefined;
-
   const [contributeOpen, setContributeOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
 
@@ -109,22 +103,28 @@ export function GoalCard({ goal, color, onEdit, sectionRefs }: GoalCardProps) {
   const expectedCompletionDate = new Date(
     Date.now() + weeksAtPlannedRate * 7 * 24 * 60 * 60 * 1000,
   );
-  const expectedLabel = isComplete
-    ? null
-    : `Expected completion: ${expectedCompletionDate.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })}`;
+  const hasDeadline = goal.creationMode !== 'noLimit' && goal.weeklyContributionCents > 0;
+
+  const expectedLabel =
+    isComplete || !hasDeadline
+      ? null
+      : `Expected completion: ${expectedCompletionDate.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })}`;
 
   const goalDeadline =
     goal.weeksTarget > 0
       ? new Date(new Date(goal.createdAt).getTime() + goal.weeksTarget * 7 * 24 * 60 * 60 * 1000)
       : null;
 
-  const weeklyLabel = `Save ${formatCentsDisplay(goal.weeklyContributionCents)} / week for ${goal.weeksTarget} weeks`;
+  const weeklyLabel =
+    goal.creationMode === 'noLimit'
+      ? 'No deadline — contribute whenever you like.'
+      : `Save ${formatCentsDisplay(goal.weeklyContributionCents)} / week for ${goal.weeksTarget} weeks`;
 
-  let paceLabel: string;
+  let paceLabel: string | null;
   let paceStyle = styles.pace;
   if (isComplete) {
     const overCents = Math.max(0, progress.netCents - goal.targetCents);
@@ -134,8 +134,8 @@ export function GoalCard({ goal, color, onEdit, sectionRefs }: GoalCardProps) {
       paceLabel = 'Goal reached — nice work.';
     }
     paceStyle = [styles.pace, styles.paceComplete] as never;
-  } else if (goal.targetCents <= 0) {
-    paceLabel = 'Set a target to start tracking pace.';
+  } else if (!hasDeadline) {
+    paceLabel = goal.targetCents <= 0 ? 'Set a target to start tracking progress.' : null;
   } else if (onPace) {
     paceLabel = `On pace · about ${weeksLeft} weeks to go.`;
   } else if (goal.creationMode === 'fromWeeks') {
@@ -205,10 +205,11 @@ export function GoalCard({ goal, color, onEdit, sectionRefs }: GoalCardProps) {
           backgroundColor={paleColor(color)}
           actualFraction={progress.fractionComplete}
           plannedFraction={plannedFraction}
-          paceMarkerFraction={paceMarkerFraction}
           patternKey={`goal-${goal.id}`}
         />
-        <Text style={[paceStyle, { color: isComplete ? Palette.earned : scheme.textMuted }]}>{paceLabel}</Text>
+        {paceLabel && (
+          <Text style={[paceStyle, { color: isComplete ? Palette.earned : scheme.textMuted }]}>{paceLabel}</Text>
+        )}
         {expectedLabel && <Text style={[styles.pace, { color: scheme.textMuted }]}>{expectedLabel}</Text>}
       </View>
 
@@ -429,13 +430,13 @@ function ContributeSheet({ visible, goal, goalDeadline, onClose, onConfirm }: Co
                 </View>
 
                 {repeat.endMode === 'date' ? (
-                  <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: scheme.surface }}>
+                  <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: scheme.surface, alignItems: 'center' }}>
                     <DateTimePicker
                       value={repeat.endDate}
                       mode="date"
-                      display="spinner"
+                      display="inline"
                       themeVariant={isDark ? 'dark' : 'light'}
-                      textColor={scheme.text}
+                      accentColor={scheme.lineChart}
                       maximumDate={maxEndDate}
                       onChange={(_, d) => { if (d) setRepeatEndDate(d); }}
                     />

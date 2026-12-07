@@ -1,7 +1,7 @@
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import Svg, { Line, Rect } from "react-native-svg";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import Svg, { Line, Path, Rect } from "react-native-svg";
 
 import { effectiveBudgetCents, formatCentsDisplay } from "@/components/add-transaction-card.presenter";
 import { budgetCardStyles as styles } from "@/components/budget-card.styles";
@@ -10,10 +10,12 @@ import { Palette, paleColor } from "@/constants/colors";
 import { useCategories } from "@/contexts/categories-context";
 import { useAppTheme } from "@/contexts/theme-context";
 import { useTransactions } from "@/contexts/transactions-context";
+import { BudgetCardView } from "@/hooks/use-budget-card-view";
 import { BudgetWindow, computeUsage } from "@/utils/budget-calc";
 
 type BudgetCardProps = {
 	onOpenEditor: () => void;
+	view: BudgetCardView;
 };
 
 const TOGGLE_LABELS: Record<BudgetWindow, string> = {
@@ -21,7 +23,7 @@ const TOGGLE_LABELS: Record<BudgetWindow, string> = {
 	month: "Month",
 };
 
-export function BudgetCard({ onOpenEditor }: BudgetCardProps) {
+export function BudgetCard({ onOpenEditor, view }: BudgetCardProps) {
 	const { categories } = useCategories();
 	const { transactions } = useTransactions();
 	const { scheme } = useAppTheme();
@@ -94,9 +96,11 @@ export function BudgetCard({ onOpenEditor }: BudgetCardProps) {
 				</View>
 			) : (
 				<View style={styles.list}>
-					{items.map((item) => (
-						<BudgetRow key={item.cat.id} {...item} />
-					))}
+					{view === "bar" ? (
+						items.map((item) => <BudgetRow key={item.cat.id} {...item} />)
+					) : (
+						<BudgetBottleGrid items={items} />
+					)}
 					<View style={styles.legend}>
 						<View style={styles.legendItem}>
 							<View style={[styles.legendSwatch, { backgroundColor: scheme.text }]} />
@@ -171,6 +175,166 @@ function BudgetRow({
 			/>
 			<Text style={[styles.rowMeta, { color: scheme.textMuted }]}>{metaText}</Text>
 		</View>
+	);
+}
+
+const BOTTLE_COLUMNS = 3;
+const BOTTLE_GRID_GAP = 16;
+const BOTTLE_WIDTH = 56;
+const BOTTLE_HEIGHT = 140;
+
+// Overview scroll padding (20 each side) + budget card padding (16 each side) — used only
+// as an initial width estimate so bottles render at ~correct size on the very first frame,
+// before onLayout has a chance to measure the real value (which then just quietly refines it).
+const ESTIMATED_HORIZONTAL_CHROME = 72;
+
+function BudgetBottleGrid({
+	items,
+}: {
+	items: { cat: { id: string; name: string; color: string; icon: string }; budget: number; actualCents: number; plannedCents: number }[];
+}) {
+	const { width: windowWidth } = useWindowDimensions();
+	const [measuredWidth, setMeasuredWidth] = useState(0);
+	const width = measuredWidth > 0 ? measuredWidth : Math.max(0, windowWidth - ESTIMATED_HORIZONTAL_CHROME);
+	const columnWidth = width > 0 ? (width - BOTTLE_GRID_GAP * (BOTTLE_COLUMNS - 1)) / BOTTLE_COLUMNS : 0;
+
+	return (
+		<View onLayout={(e) => setMeasuredWidth(e.nativeEvent.layout.width)}>
+			<ScrollView
+				horizontal
+				showsHorizontalScrollIndicator={false}
+				contentContainerStyle={styles.bottleGrid}
+				snapToInterval={columnWidth > 0 ? columnWidth + BOTTLE_GRID_GAP : undefined}
+				decelerationRate="fast"
+			>
+				{items.map((item) => (
+					<BudgetBottle key={item.cat.id} {...item} columnWidth={columnWidth} />
+				))}
+			</ScrollView>
+		</View>
+	);
+}
+
+function BudgetBottle({
+	cat,
+	budget,
+	actualCents,
+	plannedCents,
+	columnWidth,
+}: {
+	cat: { id: string; name: string; color: string; icon: string };
+	budget: number;
+	actualCents: number;
+	plannedCents: number;
+	columnWidth: number;
+}) {
+	const { scheme } = useAppTheme();
+	const actualFraction = budget > 0 ? Math.min(1, actualCents / budget) : 0;
+	const remaining = Math.max(0, 1 - actualFraction);
+	const plannedFraction = budget > 0 ? Math.min(remaining, plannedCents / budget) : 0;
+	const projectedTotal = actualCents + plannedCents;
+	const overBudget = actualCents > budget;
+	const projectedOver = projectedTotal > budget && !overBudget;
+
+	let metaText = "";
+	if (overBudget) {
+		metaText = `Over by ${formatCentsDisplay(actualCents - budget)}`;
+	} else if (plannedCents > 0) {
+		metaText = projectedOver
+			? `Projected ${formatCentsDisplay(actualCents - budget + plannedCents)} over`
+			: `${formatCentsDisplay(plannedCents)} planned`;
+	} else {
+		metaText = `${formatCentsDisplay(Math.max(0, budget - actualCents))} left`;
+	}
+
+	return (
+		<View style={[styles.bottleColumn, columnWidth > 0 && { width: columnWidth }]}>
+			<View
+				style={[
+					styles.bottle,
+					{ backgroundColor: scheme.surface },
+					overBudget
+						? styles.bottleOver
+						: projectedOver
+							? styles.bottleProjectedOver
+							: { borderColor: scheme.border },
+				]}
+			>
+				{plannedFraction > 0 && (
+					<View
+						style={[
+							styles.bottleFill,
+							{
+								height: Math.ceil(BOTTLE_HEIGHT * plannedFraction),
+								bottom: Math.floor(BOTTLE_HEIGHT * actualFraction),
+								overflow: "hidden",
+							},
+						]}
+					>
+						<PlannedFillStripes width={BOTTLE_WIDTH + 2} height={Math.ceil(BOTTLE_HEIGHT * plannedFraction) + 1} color={cat.color} />
+					</View>
+				)}
+				<View style={[styles.bottleFill, { height: Math.ceil(BOTTLE_HEIGHT * actualFraction), backgroundColor: cat.color }]} />
+				{projectedOver && <HazardBorder width={BOTTLE_WIDTH} height={BOTTLE_HEIGHT} radius={16} />}
+			</View>
+			<View style={[styles.bottleIconBadge, { backgroundColor: cat.color + "22" }]}>
+				<FontAwesome5 name={cat.icon as any} size={11} color={cat.color} solid />
+			</View>
+			<Text style={[styles.bottleName, { color: scheme.text }]} numberOfLines={1}>
+				{cat.name}
+			</Text>
+			<Text style={[styles.bottleMeta, { color: overBudget ? Palette.spent : scheme.textMuted }]} numberOfLines={1}>
+				{metaText}
+			</Text>
+		</View>
+	);
+}
+
+// Dashed ring around the pill's rounded outline, used for "projected to go over budget" —
+// an SVG stroke with strokeDasharray follows the actual rounded-rect path, so dashes stay
+// even width and wrap the corners cleanly. React Native's native `borderStyle: "dashed"`
+// draws each side as a separate native border segment, which is why it looked broken at
+// the corners; a single vector stroke around one path doesn't have that seam.
+function HazardBorder({ width, height, radius }: { width: number; height: number; radius: number }) {
+	const strokeW = 2.5;
+	const inset = strokeW / 2;
+	return (
+		<Svg width={width} height={height} style={{ position: "absolute", top: 0, left: 0 }} pointerEvents="none">
+			<Path
+				d={roundedRectPath(inset, inset, width - inset * 2, height - inset * 2, Math.max(0, radius - inset))}
+				fill="none"
+				stroke={Palette.spent}
+				strokeWidth={strokeW}
+				strokeDasharray="5,4"
+				strokeLinecap="round"
+			/>
+		</Svg>
+	);
+}
+
+function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
+	const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+	return `M ${x + rr} ${y} H ${x + w - rr} A ${rr} ${rr} 0 0 1 ${x + w} ${y + rr} V ${y + h - rr} A ${rr} ${rr} 0 0 1 ${x + w - rr} ${y + h} H ${x + rr} A ${rr} ${rr} 0 0 1 ${x} ${y + h - rr} V ${y + rr} A ${rr} ${rr} 0 0 1 ${x + rr} ${y} Z`;
+}
+
+// Diagonal-stripe fill for the "planned" band of the budget bottle, matching the striped
+// legend swatch below — a pale flat fill alone read as "empty/unspent," not "planned," so
+// this draws the same hatch pattern used in the legend, tinted with the category's color.
+function PlannedFillStripes({ width, height, color }: { width: number; height: number; color: string }) {
+	if (width <= 0 || height <= 0) return null;
+	const spacing = 7;
+	const diag = width + height;
+	const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
+	for (let x = -height; x < diag; x += spacing) {
+		lines.push({ x1: x, y1: height, x2: x + height, y2: 0 });
+	}
+	return (
+		<Svg width={width} height={height} style={{ position: "absolute", bottom: 0, left: 0 }}>
+			<Rect x={0} y={0} width={width} height={height} fill={paleColor(color)} />
+			{lines.map((l, i) => (
+				<Line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={color} strokeWidth={2} strokeOpacity={0.55} />
+			))}
+		</Svg>
 	);
 }
 

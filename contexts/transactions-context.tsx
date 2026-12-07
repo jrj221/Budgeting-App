@@ -1,7 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Transaction } from '@/components/add-transaction-card.presenter';
+import { expandRepeatDates, RepeatConfig, Transaction } from '@/components/add-transaction-card.presenter';
 import { useActiveDataAdapter } from '@/storage/storage-provider';
+import { sameEntities } from '@/utils/same-entities';
 
 type TransactionPatch = Partial<Pick<Transaction, 'mode' | 'amountCents' | 'title' | 'date' | 'categoryId'>>;
 
@@ -13,6 +14,8 @@ type TransactionsContextValue = {
   updateTransactionAndFuture: (id: string, patch: TransactionPatch) => void;
   deleteTransaction: (id: string) => void;
   deleteTransactionAndFuture: (id: string) => void;
+  deleteEntireSeries: (id: string) => void;
+  editSeriesRepeat: (id: string, repeat: RepeatConfig) => void;
   replaceAll: (txs: Transaction[]) => void;
   clearAll: () => void;
 };
@@ -43,11 +46,13 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [adapter]);
 
-  // Poll-driven updates from a remote adapter, when available.
+  // Poll-driven updates from a remote adapter, when available. Skips the state update
+  // (and the re-render it would cascade through every consumer) when the poll's snapshot
+  // is identical to what's already showing — most polls see no change at all.
   useEffect(() => {
     if (!adapter.onRemoteChange) return;
     return adapter.onRemoteChange((snapshot) => {
-      setTransactions(snapshot.transactions);
+      setTransactions((prev) => (sameEntities(prev, snapshot.transactions) ? prev : snapshot.transactions));
     });
   }, [adapter]);
 
@@ -144,6 +149,73 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
     [adapter],
   );
 
+  const deleteEntireSeries = useCallback(
+    (id: string) => {
+      setTransactions((existing) => {
+        const target = existing.find((t) => t.id === id);
+        if (!target || !target.seriesId) {
+          adapter.deleteTransaction(id).catch(() => {});
+          return existing.filter((t) => t.id !== id);
+        }
+        const seriesId = target.seriesId;
+        const toDelete: string[] = [];
+        const next = existing.filter((t) => {
+          if (t.seriesId === seriesId) {
+            toDelete.push(t.id);
+            return false;
+          }
+          return true;
+        });
+        for (const deletedId of toDelete) {
+          adapter.deleteTransaction(deletedId).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [adapter],
+  );
+
+  const editSeriesRepeat = useCallback(
+    (id: string, repeat: RepeatConfig) => {
+      setTransactions((existing) => {
+        const target = existing.find((t) => t.id === id);
+        if (!target) return existing;
+        const fromTime = new Date(target.date).getTime();
+        const seriesId = target.seriesId;
+        const toDelete: string[] = [];
+        const kept = existing.filter((t) => {
+          if (t.id === id) return true;
+          if (seriesId && t.seriesId === seriesId && new Date(t.date).getTime() >= fromTime) {
+            toDelete.push(t.id);
+            return false;
+          }
+          return true;
+        });
+        for (const deletedId of toDelete) {
+          adapter.deleteTransaction(deletedId).catch(() => {});
+        }
+
+        const futureDates = expandRepeatDates(new Date(target.date), repeat).slice(1);
+        const newSeriesId = repeat.enabled && futureDates.length > 0 ? seriesId ?? `series-${Date.now().toString(36)}` : null;
+        const updatedTarget: Transaction = { ...target, seriesId: newSeriesId };
+        const added: Transaction[] = futureDates.map((date, i) => ({
+          ...target,
+          id: `tx-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 8)}`,
+          seriesId: newSeriesId,
+          date: date.toISOString(),
+        }));
+
+        if (newSeriesId !== seriesId) {
+          adapter.updateTransaction(id, { seriesId: newSeriesId }).catch(() => {});
+        }
+        if (added.length > 0) adapter.addTransactions(added).catch(() => {});
+
+        return kept.map((t) => (t.id === id ? updatedTarget : t)).concat(added);
+      });
+    },
+    [adapter],
+  );
+
   const replaceAll = useCallback(
     (txs: Transaction[]) => {
       const prev = transactionsRef.current;
@@ -168,6 +240,8 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
       updateTransactionAndFuture,
       deleteTransaction,
       deleteTransactionAndFuture,
+      deleteEntireSeries,
+      editSeriesRepeat,
       replaceAll,
       clearAll,
     }),
@@ -178,6 +252,8 @@ export function TransactionsProvider({ children }: { children: ReactNode }) {
       updateTransaction,
       updateTransactionAndFuture,
       deleteTransaction,
+      deleteEntireSeries,
+      editSeriesRepeat,
       deleteTransactionAndFuture,
       replaceAll,
       clearAll,

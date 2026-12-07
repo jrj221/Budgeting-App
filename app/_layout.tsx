@@ -6,7 +6,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { ScreenTourOverlay } from '@/components/screen-tour-overlay';
-import { TourOverlay } from '@/components/tour-overlay';
 import { WelcomeScreen } from '@/components/welcome-screen';
 import { AuthProvider } from '@/auth/AuthContext';
 import { BudgetPreferencesProvider } from '@/contexts/budget-preferences-context';
@@ -15,7 +14,7 @@ import { CategoriesProvider } from '@/contexts/categories-context';
 import { GoalsProvider } from '@/contexts/goals-context';
 import { OnboardingProvider, useOnboarding } from '@/contexts/onboarding-context';
 import { ScreenTourProvider } from '@/contexts/screen-tour-context';
-import { TourProvider } from '@/contexts/tour-context';
+import { AppThemeProvider } from '@/contexts/theme-context';
 import { TransactionsProvider } from '@/contexts/transactions-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { StorageProvider } from '@/storage/storage-provider';
@@ -30,34 +29,32 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AuthProvider>
-          <BudgetSessionProvider>
-            <BudgetPreferencesProvider>
-              <StorageProvider>
-                <OnboardingProvider>
-                  <CategoriesProvider>
-                    <TransactionsProvider>
-                      <GoalsProvider>
-                        <TourProvider>
+        <AppThemeProvider>
+          <AuthProvider>
+            <BudgetSessionProvider>
+              <BudgetPreferencesProvider>
+                <StorageProvider>
+                  <OnboardingProvider>
+                    <CategoriesProvider>
+                      <TransactionsProvider>
+                        <GoalsProvider>
                           <ScreenTourProvider>
                             <Stack>
                               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                              <Stack.Screen name="grid-menu" options={{ presentation: 'modal', title: 'Menu' }} />
                             </Stack>
                             <StatusBar style="auto" />
-                            <TourOverlay />
                             <ScreenTourOverlay />
                             <WelcomeGate />
                           </ScreenTourProvider>
-                        </TourProvider>
-                      </GoalsProvider>
-                    </TransactionsProvider>
-                  </CategoriesProvider>
-                </OnboardingProvider>
-              </StorageProvider>
-            </BudgetPreferencesProvider>
-          </BudgetSessionProvider>
-        </AuthProvider>
+                        </GoalsProvider>
+                      </TransactionsProvider>
+                    </CategoriesProvider>
+                  </OnboardingProvider>
+                </StorageProvider>
+              </BudgetPreferencesProvider>
+            </BudgetSessionProvider>
+          </AuthProvider>
+        </AppThemeProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
   );

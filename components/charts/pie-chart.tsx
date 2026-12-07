@@ -1,8 +1,6 @@
 import { Canvas, Circle, Path, Skia } from "@shopify/react-native-skia";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS } from "react-native-reanimated";
+import { GestureResponderEvent, Text, View } from "react-native";
 
 import { chartStyles } from "@/components/charts/charts.styles";
 import { Palette } from "@/constants/colors";
@@ -47,20 +45,20 @@ export function PieChart({
 		let startDeg = -90;
 		return valid.map((s) => {
 			const sweepDeg = (s.value / total) * 360;
-			const path = Skia.Path.Make();
+			const builder = Skia.PathBuilder.Make();
 			if (valid.length === 1) {
-				path.addCircle(cx, cy, r);
+				builder.addCircle(cx, cy, r);
 			} else {
-				path.moveTo(cx, cy);
-				path.arcToOval(oval, startDeg, sweepDeg, false);
-				path.close();
+				builder.moveTo(cx, cy);
+				builder.arcToOval(oval, startDeg, sweepDeg, false);
+				builder.close();
 			}
 			const slice = {
 				key: s.key,
 				label: s.label,
 				value: s.value,
 				color: s.color,
-				path,
+				path: builder.build(),
 				startDeg,
 				sweepDeg,
 				isFull: valid.length === 1,
@@ -103,16 +101,12 @@ export function PieChart({
 
 	const clearActive = () => setActiveKey(null);
 
-	const pan = useMemo(
-		() =>
-			Gesture.Pan()
-				.minDistance(0)
-				.onBegin((e) => runOnJS(updateActive)(e.x, e.y))
-				.onUpdate((e) => runOnJS(updateActive)(e.x, e.y))
-				.onFinalize(() => runOnJS(clearActive)()),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[slices, innerR, outerR, cx, cy],
-	);
+	// Native touch events instead of react-native-gesture-handler's Gesture.Pan() — see
+	// line-chart.tsx's handleTouch comment for why: a Pan gesture here has to negotiate
+	// with the page's vertical ScrollView, and that negotiation has proven unreliable.
+	const handleTouch = (e: GestureResponderEvent) => {
+		updateActive(e.nativeEvent.locationX, e.nativeEvent.locationY);
+	};
 
 	if (slices.length === 0) return null;
 
@@ -126,7 +120,7 @@ export function PieChart({
 	const activeOutlinePath = useMemo(() => {
 		if (!activeSlice) return null;
 		const outerOval = { x: cx - outerR, y: cy - outerR, width: 2 * outerR, height: 2 * outerR };
-		const p = Skia.Path.Make();
+		const p = Skia.PathBuilder.Make();
 		if (activeSlice.isFull) {
 			p.addCircle(cx, cy, outerR);
 			if (innerR > 0) {
@@ -154,13 +148,18 @@ export function PieChart({
 				p.close();
 			}
 		}
-		return p;
+		return p.build();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [activeSlice, cx, cy, outerR, innerR]);
 
 	return (
-		<GestureDetector gesture={pan}>
-			<View style={{ width: size, height: size }}>
+		<View
+			style={{ width: size, height: size }}
+			onTouchStart={handleTouch}
+			onTouchMove={handleTouch}
+			onTouchEnd={clearActive}
+			onTouchCancel={clearActive}
+		>
 				<Canvas style={{ width: size, height: size }}>
 					{/* Slice fills */}
 					{slices.map((s) => (
@@ -176,11 +175,11 @@ export function PieChart({
 					{slices.length > 1 &&
 						slices.map((s) => {
 							const angleRad = (s.startDeg * Math.PI) / 180;
-							const sep = Skia.Path.Make();
+							const sep = Skia.PathBuilder.Make();
 							sep.moveTo(cx, cy);
 							sep.lineTo(cx + outerR * Math.cos(angleRad), cy + outerR * Math.sin(angleRad));
 							return (
-								<Path key={`sep-${s.key}`} path={sep} color={DIVIDER} style="stroke" strokeWidth={2} />
+								<Path key={`sep-${s.key}`} path={sep.build()} color={DIVIDER} style="stroke" strokeWidth={2} />
 							);
 						})}
 
@@ -200,25 +199,33 @@ export function PieChart({
 					)}
 				</Canvas>
 
-				{activeSlice && (
-					<View pointerEvents="none" style={pieOverlay(size)}>
-						<Text style={[chartStyles.pieLabelName, { color: "#fff" }]}>{activeSlice.label}</Text>
-						<Text style={[chartStyles.pieLabelValue, { color: "#fff" }]}>
-							{formatValue ? formatValue(activeSlice.value) : activeSlice.value}
-						</Text>
-						<Text style={[chartStyles.pieLabelPercent, { color: "rgba(255,255,255,0.8)" }]}>
-							{((activeSlice.value / total) * 100).toFixed(0)}%
-						</Text>
-					</View>
-				)}
+				{activeSlice && (() => {
+					const valueText = formatValue ? formatValue(activeSlice.value) : String(activeSlice.value);
+					// Usable width inside the donut hole, after the overlay's own horizontal padding.
+					const usableWidth = Math.max(0, innerR * 2 - size * 0.18 * 2);
+					const nameSize = fitFontSize(activeSlice.label, usableWidth, { base: 14, min: 10, max: 15 });
+					const valueSize = fitFontSize(valueText, usableWidth, { base: 18, min: 11, max: 20 });
+					return (
+						<View pointerEvents="none" style={pieOverlay(size)}>
+							<Text style={[chartStyles.pieLabelName, { color: "#fff", fontSize: nameSize }]} numberOfLines={1}>
+								{activeSlice.label}
+							</Text>
+							<Text style={[chartStyles.pieLabelValue, { color: "#fff", fontSize: valueSize }]} numberOfLines={1}>
+								{valueText}
+							</Text>
+							<Text style={[chartStyles.pieLabelPercent, { color: "rgba(255,255,255,0.8)" }]}>
+								{((activeSlice.value / total) * 100).toFixed(0)}%
+							</Text>
+						</View>
+					);
+				})()}
 
 				{!activeSlice && (
 					<View pointerEvents="none" style={pieOverlay(size)}>
 						{/* placeholder so layout doesn't shift */}
 					</View>
 				)}
-			</View>
-		</GestureDetector>
+		</View>
 	);
 }
 
@@ -233,4 +240,20 @@ function pieOverlay(size: number) {
 		justifyContent: "center" as const,
 		paddingHorizontal: size * 0.18,
 	};
+}
+
+/**
+ * Picks the largest font size (down to `min`) at which `text` is expected to fit within
+ * `maxWidth` on one line, using an approximate average-character-width heuristic (bold
+ * sans-serif digits/letters run close to 0.6x font size) — cheap and good enough for a
+ * label that's clamped with numberOfLines={1} as a backstop against a bad estimate.
+ */
+function fitFontSize(text: string, maxWidth: number, { base, min, max }: { base: number; min: number; max: number }): number {
+	if (maxWidth <= 0 || text.length === 0) return base;
+	const AVG_CHAR_WIDTH_RATIO = 0.6;
+	const capped = Math.min(base, max);
+	const estimatedWidth = text.length * capped * AVG_CHAR_WIDTH_RATIO;
+	if (estimatedWidth <= maxWidth) return capped;
+	const scaled = maxWidth / (text.length * AVG_CHAR_WIDTH_RATIO);
+	return Math.max(min, Math.floor(scaled));
 }

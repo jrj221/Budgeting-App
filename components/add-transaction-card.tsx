@@ -632,7 +632,7 @@ function RepeatSheet(props: RepeatSheetProps) {
 	const isDark = isColorSchemeDark(scheme);
 	const sheet = useSheetGesture(props.visible, props.onClose);
 	const periodOptions: RepeatPeriod[] = ["weeks", "months"];
-	const endModeOptions: RepeatEndMode[] = ["date", "count"];
+	const endModeOptions: RepeatEndMode[] = ["date", "count", "indefinite"];
 	const periodLabel = (p: RepeatPeriod) =>
 		props.repeat.every === 1 ? REPEAT_PERIOD_LABELS[p].singular : REPEAT_PERIOD_LABELS[p].plural;
 
@@ -745,7 +745,7 @@ function RepeatSheet(props: RepeatSheetProps) {
 																],
 															]}
 														>
-															{m === "date" ? "Until date" : "After N times"}
+															{m === "date" ? "Until date" : m === "count" ? "After N times" : "Indefinitely"}
 														</Text>
 													</Pressable>
 												);
@@ -769,7 +769,7 @@ function RepeatSheet(props: RepeatSheetProps) {
 													/>
 												</View>
 											</View>
-										) : (
+										) : props.repeat.endMode === "count" ? (
 											<View style={[styles.row, { backgroundColor: scheme.surface }]}>
 												<Text style={[styles.rowLabel, { color: scheme.text }]}>
 													Number of occurrences
@@ -784,7 +784,7 @@ function RepeatSheet(props: RepeatSheetProps) {
 													maxLength={3}
 												/>
 											</View>
-										)}
+										) : null}
 
 										<Text style={[styles.repeatSummary, { color: scheme.textMuted }]}>
 											{formatRepeatSummary(props.repeat)}

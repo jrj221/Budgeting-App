@@ -20,6 +20,8 @@ export type BudgetMember = {
   userId: string;
   role: BudgetRole;
   joinedAt: string;
+  username: string | null;
+  email: string | null;
 };
 
 export type BudgetInvite = {
@@ -50,6 +52,14 @@ export function listMyBudgets() {
 
 export function getBudget(budgetId: string) {
   return apiRequest<BudgetSummary & { members: BudgetMember[] }>(`/budgets/${budgetId}`, { auth: true });
+}
+
+export function renameBudget(budgetId: string, name: string) {
+  return apiRequest<{ name: string; updatedAt: string }>(`/budgets/${budgetId}/name`, {
+    method: 'PATCH',
+    body: { name },
+    auth: true,
+  });
 }
 
 export function deleteBudget(budgetId: string) {

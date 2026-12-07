@@ -12,7 +12,7 @@ import { useGoals } from "@/contexts/goals-context";
 import { useAppTheme } from "@/contexts/theme-context";
 import { useTransactions } from "@/contexts/transactions-context";
 import { styles } from "@/styles/goals.styles";
-import { generateSampleGoalTransactions, generateSampleTransactions } from "@/utils/sample-transactions";
+import { generateSampleTransactions } from "@/utils/sample-transactions";
 
 const GOALS_HELP_STEPS = [
 	{
@@ -24,8 +24,8 @@ const GOALS_HELP_STEPS = [
 		body: "The solid fill is money saved so far. The textured section shows planned future contributions already scheduled.",
 	},
 	{
-		title: "Pace marker (◎)",
-		body: "The circle on the bar marks where you should be today to stay on pace. Behind it means you're falling behind schedule. If you don't see it, that means you're on pace!",
+		title: "Staying on pace",
+		body: "The text below the bar tells you whether you're on pace, behind, or done — based on your target and contribution rate.",
 	},
 	{
 		title: "Contribute / Withdraw",
@@ -63,7 +63,7 @@ export default function GoalsScreen() {
 	const onTourStart = useCallback(() => {
 		if (!needsSampleData) return;
 		tourSnapshotRef.current = { goals: [...goals], tx: [...transactions], cats: [...categories] };
-		addTransactions(generateSampleTransactions());
+		addTransactions(generateSampleTransactions({ food: "food", gas: "gas", fun: "fun", bills: "bills" }));
 		const sampleGoal = addGoal({
 			name: "New laptop",
 			color: "#22c55e",
@@ -75,7 +75,6 @@ export default function GoalsScreen() {
 		});
 		if (sampleGoal) {
 			contributeToGoal(sampleGoal.id, 25000);
-			addTransactions(generateSampleGoalTransactions(sampleGoal.categoryId, sampleGoal.name));
 		}
 	}, [needsSampleData, goals, transactions, categories, addGoal, contributeToGoal, addTransactions]);
 
@@ -142,10 +141,6 @@ export default function GoalsScreen() {
 					</View>
 				) : (
 					<View style={styles.list}>
-						<Text style={[styles.paceHint, { color: scheme.textMuted }]}>
-							The ◎ marker on a goal's progress bar shows where you should be at today's date to stay on
-							pace.
-						</Text>
 						{goals.map((goal, i) => {
 							const cat = getCategory(goal.categoryId);
 							const color = cat?.color ?? Palette.brand;

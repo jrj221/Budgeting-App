@@ -12,8 +12,10 @@ const localAdapter = new LocalAdapter();
 /**
  * Resolves which BudgetDataAdapter is active:
  * - signed out -> LocalAdapter (same AsyncStorage keys/format as always)
- * - signed in, no active budget selected -> LocalAdapter (still local-only)
  * - signed in + active budget selected -> RemoteAdapter(budgetId)
+ * - signed in, no active budget selected yet -> LocalAdapter as a transient fallback only
+ *   (sign-in/sign-up always assigns an active budget as part of auth — see sign-in-form.tsx's
+ *   migrateOrDiscard — so this case should only be hit briefly while that's in flight).
  */
 function useResolvedAdapter(): BudgetDataAdapter {
   const { user } = useAuth();

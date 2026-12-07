@@ -7,6 +7,7 @@ import { useTransactions } from '@/contexts/transactions-context';
 import { useActiveDataAdapter } from '@/storage/storage-provider';
 import { STORAGE_KEYS } from '@/storage/keys';
 import { computeGoalDerived, Goal, GoalDraft } from '@/utils/goal-calc';
+import { sameEntities } from '@/utils/same-entities';
 
 function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -17,6 +18,7 @@ type GoalsContextValue = {
   hydrated: boolean;
   addGoal: (draft: GoalDraft) => Goal | null;
   updateGoal: (id: string, draft: GoalDraft) => Goal | null;
+  updateGoalCreatedAt: (id: string, createdAt: string) => void;
   deleteGoal: (id: string) => void;
   completeGoal: (id: string) => void;
   contributeToGoal: (id: string, cents: number) => void;
@@ -60,7 +62,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!adapter.onRemoteChange) return;
     return adapter.onRemoteChange((snapshot) => {
-      setGoals(snapshot.goals);
+      setGoals((prev) => (sameEntities(prev, snapshot.goals) ? prev : snapshot.goals));
     });
   }, [adapter]);
 
@@ -133,6 +135,14 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
       return updated;
     },
     [adapter, renameCategory, setCategoryColor, setCategoryIcon],
+  );
+
+  const updateGoalCreatedAt = useCallback(
+    (id: string, createdAt: string) => {
+      setGoals((g) => g.map((x) => (x.id === id ? { ...x, createdAt } : x)));
+      adapter.updateGoal(id, { createdAt }).catch(() => {});
+    },
+    [adapter],
   );
 
   const deleteGoal = useCallback(
@@ -245,9 +255,15 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
     setGoals([]);
     for (const g of current) {
       adapter.deleteGoal(g.id).catch(() => {});
+      // Retire (not just delete) each category, same as deleteGoal/completeGoal — otherwise
+      // any transaction still referencing this category (e.g. from "Reset budget" clearing
+      // goals but not transactions in the same gesture) permanently shows as an unresolvable
+      // "Removed category" instead of falling back to the goal's retired name/color.
+      const cat = getCategory(g.categoryId);
+      retireGoalCategory(g.categoryId, g.name, cat?.color ?? '#888');
       deleteCategory(g.categoryId);
     }
-  }, [adapter, deleteCategory]);
+  }, [adapter, deleteCategory, retireGoalCategory, getCategory]);
 
   const getGoalByCategory = useCallback(
     (categoryId: string | null) => {
@@ -279,6 +295,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
       hydrated,
       addGoal,
       updateGoal,
+      updateGoalCreatedAt,
       deleteGoal,
       completeGoal,
       contributeToGoal,
@@ -295,6 +312,7 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
       hydrated,
       addGoal,
       updateGoal,
+      updateGoalCreatedAt,
       deleteGoal,
       completeGoal,
       contributeToGoal,

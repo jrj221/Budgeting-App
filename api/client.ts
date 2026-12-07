@@ -1,6 +1,31 @@
+import Constants from 'expo-constants';
+
 // Base URL of the deployed backend's HTTP API (see web-apps/Budget/packages/backend/README.md
 // for how to get this from `sam deploy`'s stack outputs).
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3000';
+// In production builds this must be explicitly configured and must be HTTPS — falling back to
+// plaintext localhost would silently send auth tokens and financial data unencrypted if a
+// release build is ever shipped without EXPO_PUBLIC_API_BASE_URL set.
+function resolveApiBaseUrl(): string {
+  const configured = process.env.EXPO_PUBLIC_API_BASE_URL;
+  if (!__DEV__) {
+    if (!configured) {
+      throw new Error('EXPO_PUBLIC_API_BASE_URL must be set in production builds');
+    }
+    if (!configured.startsWith('https://')) {
+      throw new Error('EXPO_PUBLIC_API_BASE_URL must use https:// in production builds');
+    }
+    return configured;
+  }
+  if (configured) return configured;
+  // No override set for a dev/dev-client build — fall back to the same LAN IP Metro is
+  // already using to serve the JS bundle to this device, instead of "localhost" (which
+  // resolves to the device itself on a physical phone, not the developer's machine).
+  const debuggerHost = Constants.expoConfig?.hostUri;
+  const host = debuggerHost?.split(':')[0];
+  return host ? `http://${host}:3000` : 'http://localhost:3000';
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export class ApiError extends Error {
   status: number;
@@ -23,7 +48,7 @@ export function configureApiAuth(providers: { getIdToken: TokenProvider; refresh
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean; // attach the Cognito ID token
 }
