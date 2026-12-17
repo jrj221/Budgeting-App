@@ -1,0 +1,27 @@
+{
+  "name": "budget-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "sam build",
+    "deploy": "sam deploy",
+    "local": "sam local start-api",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "uuid": "^11.0.3"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.10.0",
+    "@types/uuid": "^10.0.0",
+    "dynamo-db-local": "^11.1.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2",
+    "vitest": "^5.0.1"
+  }
+}

@@ -1,0 +1,24 @@
+version = 0.1
+
+[default]
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+stack_name = "budget-dev"
+resolve_s3 = true
+s3_prefix = "budget-dev"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Stage=dev"
+
+[prod.deploy.parameters]
+stack_name = "budget-prod"
+resolve_s3 = true
+s3_prefix = "budget-prod"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Stage=prod"

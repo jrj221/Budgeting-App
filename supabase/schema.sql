@@ -48,6 +48,13 @@ create table if not exists categories (
   is_goal boolean not null default false
 );
 
+-- Rollover + funds (added later). Safe to re-run on an existing database.
+alter table categories add column if not exists rollover boolean;
+alter table categories add column if not exists rollover_max_cents bigint;
+alter table categories add column if not exists rollover_start text;
+alter table categories add column if not exists is_fund boolean;
+alter table categories add column if not exists fund_deposited_cents bigint;
+
 create table if not exists goals (
   id text primary key,
   name text not null,
@@ -71,20 +78,33 @@ create table if not exists transactions (
 create index if not exists transactions_date_idx on transactions (date);
 
 -- RLS: every row operation requires the correct passcode header.
+-- `(select app_authorized())` (not a bare call) makes Postgres evaluate the bcrypt check once per
+-- query instead of once per row; the bare form timed out on tables with thousands of rows.
 alter table categories enable row level security;
 drop policy if exists passcode_all on categories;
 create policy passcode_all on categories for all to anon
-  using (app_authorized()) with check (app_authorized());
+  using ((select app_authorized())) with check ((select app_authorized()));
 grant select, insert, update, delete on categories to anon;
 
 alter table goals enable row level security;
 drop policy if exists passcode_all on goals;
 create policy passcode_all on goals for all to anon
-  using (app_authorized()) with check (app_authorized());
+  using ((select app_authorized())) with check ((select app_authorized()));
 grant select, insert, update, delete on goals to anon;
 
 alter table transactions enable row level security;
 drop policy if exists passcode_all on transactions;
 create policy passcode_all on transactions for all to anon
-  using (app_authorized()) with check (app_authorized());
+  using ((select app_authorized())) with check ((select app_authorized()));
 grant select, insert, update, delete on transactions to anon;
+
+-- Small key/value settings shared by every device (currently just the manual balance adjustment).
+create table if not exists settings (
+  id text primary key,
+  value text not null
+);
+alter table settings enable row level security;
+drop policy if exists passcode_all on settings;
+create policy passcode_all on settings for all to anon
+  using ((select app_authorized())) with check ((select app_authorized()));
+grant select, insert, update, delete on settings to anon;

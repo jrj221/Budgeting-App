@@ -1,0 +1,19 @@
+{
+  "name": "budget-root",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @budget/web",
+    "build": "npm run build -w @budget/shared && npm run build -w @budget/web",
+    "build:shared": "npm run build -w @budget/shared",
+    "build:web": "npm run build -w @budget/web",
+    "backend:build": "npm run build -w budget-backend",
+    "backend:deploy": "npm run deploy -w budget-backend",
+    "backend:local": "npm run local -w budget-backend",
+    "deploy": "npm run build:shared && npm run deploy -w @budget/web"
+  }
+}
