@@ -680,7 +680,7 @@ function groupByMonth(transactions: Transaction[], reverse: boolean): MonthGroup
       items: map
         .get(key)!
         .slice()
-        .sort((a, b) => (a.date < b.date ? -1 : 1)),
+        .sort((a, b) => (a.date < b.date ? -1 : 1) * (reverse ? -1 : 1)),
     };
   });
 }
